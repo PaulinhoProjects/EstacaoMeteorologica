@@ -1,0 +1,22 @@
+# Segredos e dados locais: nunca publicar
+backend/config.json
+backend/dados/
+launcher/painel.json
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Compilacao do firmware (refeita pelo arduino-cli / Arduino IDE)
+firmware/**/build/
+firmware/binarios/*.bin
+
+# Manuais e esquemas da Ciclus (material do fabricante, fica so no PC)
+docs/ciclus/
+
+# Arquivos do Windows e do ambiente
+*.lnk
+.claude/
+Thumbs.db
+desktop.ini
+node_modules/

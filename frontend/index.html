@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Estação Meteorológica</title>
+<meta name="description" content="Tempo agora e previsão medidos pela estação meteorológica local.">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f4f6fa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0e16" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="pular" href="#conteudo">Ir para o conteúdo</a>
+
+<header class="topo">
+  <div class="topo-in">
+    <a class="marca" href="#geral" aria-label="Início">
+      <img src="icone.svg" alt="" width="36" height="36">
+      <span class="marca-txt"><strong id="nome">Estação Meteorológica</strong><span id="local"></span></span>
+    </a>
+    <div class="topo-acoes">
+      <span class="estado" id="estado" role="status"><i class="estado-ponto"></i><span id="estado-txt">Carregando…</span></span>
+      <button class="btn-ic" id="btema" type="button" aria-label="Tema"></button>
+      <button class="btn btn-sec" id="bentrar" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h3a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3h-3"/><path d="M10 17l5-5-5-5"/><path d="M15 12H3"/></svg>
+        <span>Entrar</span>
+      </button>
+      <div class="usuario" id="usuario" hidden>
+        <button class="btn btn-sec" id="busuario" type="button" aria-haspopup="menu" aria-expanded="false">
+          <span class="avatar" id="avatar">P</span><span id="usuario-nome"></span>
+          <svg class="seta-b" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="menu" id="menu-usuario" role="menu" hidden>
+          <p class="menu-info" id="menu-info"></p>
+          <button type="button" role="menuitem" id="bsair">Sair</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <nav class="abas" id="abas" aria-label="Seções da área privada" hidden>
+    <div class="abas-in">
+      <a href="#geral" data-aba="geral">Visão geral</a>
+      <a href="#historico" data-aba="historico">Histórico</a>
+      <a href="#modelo" data-aba="modelo">Estação × modelo</a>
+      <a href="#estacao" data-aba="estacao">Estação</a>
+      <a href="#servidor" data-aba="servidor">Servidor</a>
+      <a href="#dados" data-aba="dados">Dados</a>
+    </div>
+  </nav>
+</header>
+
+<main id="conteudo" tabindex="-1">
+
+  <!-- ============ Visao geral (publica; completa com login) ============ -->
+  <section class="pagina" data-pag="geral">
+    <div class="hero" id="hero"><div class="carregando">Carregando as condições de agora…</div></div>
+    <div class="alertas" id="alertas" aria-live="polite"></div>
+
+    <div class="bloco" id="bloco-horas" hidden>
+      <div class="bloco-cab"><h2>Próximas horas</h2><span class="nota" id="fonte-prev"></span></div>
+      <div class="cartao horas-wrap"><div class="horas" id="horas"></div></div>
+    </div>
+
+    <div class="grade-2">
+      <div class="bloco" id="bloco-dias" hidden>
+        <div class="bloco-cab"><h2>Próximos dias</h2></div>
+        <div class="cartao"><ol class="dias" id="dias"></ol></div>
+      </div>
+      <div class="bloco" id="bloco-sol" hidden>
+        <div class="bloco-cab"><h2>Hoje</h2></div>
+        <div class="cartao" id="hoje"></div>
+      </div>
+    </div>
+
+    <div id="geral-priv" hidden>
+      <div class="bloco">
+        <div class="bloco-cab"><h2>Últimas 24 horas</h2><span class="nota">medido pela estação</span></div>
+        <div class="grade-2">
+          <div class="cartao graf-cartao"><div class="graf-cab"><h3>Temperatura</h3><span class="graf-leg" id="leg-g-temp"></span></div><div class="graf" id="g-temp"></div></div>
+          <div class="cartao graf-cartao"><div class="graf-cab"><h3>Umidade</h3></div><div class="graf" id="g-umid"></div></div>
+          <div class="cartao graf-cartao"><div class="graf-cab"><h3>Vento</h3><span class="graf-leg" id="leg-g-vento"></span></div><div class="graf" id="g-vento"></div></div>
+          <div class="cartao graf-cartao"><div class="graf-cab"><h3>Chuva</h3><span class="nota" id="nota-g-chuva"></span></div><div class="graf" id="g-chuva"></div></div>
+        </div>
+      </div>
+      <div class="grade-3">
+        <div class="bloco"><div class="bloco-cab"><h2>Chuva acumulada</h2></div><div class="cartao" id="acumulados"></div></div>
+        <div class="bloco"><div class="bloco-cab"><h2>Extremos do mês</h2></div><div class="cartao" id="extremos"></div></div>
+        <div class="bloco"><div class="bloco-cab"><h2>Vento em 7 dias</h2></div><div class="cartao" id="rosa"></div></div>
+      </div>
+    </div>
+
+    <div class="convite" id="convite" hidden>
+      <div>
+        <h2>Mais dados na área privada</h2>
+        <p>Histórico completo, comparação com o modelo, diagnóstico da estação e do servidor.</p>
+      </div>
+      <button class="btn btn-pri" type="button" data-entrar>Entrar</button>
+    </div>
+  </section>
+
+  <!-- ============ Historico ============ -->
+  <section class="pagina" data-pag="historico" hidden>
+    <div class="pag-cab">
+      <div><h1>Histórico</h1><p class="nota" id="hist-info">Dados medidos pela estação.</p></div>
+      <div class="segmento" id="hist-faixa" role="group" aria-label="Período">
+        <button type="button" data-h="24" aria-pressed="true">24 h</button>
+        <button type="button" data-h="72">3 dias</button>
+        <button type="button" data-h="168">7 dias</button>
+        <button type="button" data-h="720">30 dias</button>
+        <button type="button" data-h="8760">1 ano</button>
+      </div>
+    </div>
+    <div class="grade-2">
+      <div class="cartao graf-cartao"><div class="graf-cab"><h3>Temperatura</h3><span class="graf-leg" id="leg-h-temp"></span></div><div class="graf alto" id="h-temp"></div></div>
+      <div class="cartao graf-cartao"><div class="graf-cab"><h3>Umidade relativa</h3></div><div class="graf alto" id="h-umid"></div></div>
+      <div class="cartao graf-cartao"><div class="graf-cab"><h3>Vento</h3><span class="graf-leg" id="leg-h-vento"></span></div><div class="graf alto" id="h-vento"></div></div>
+      <div class="cartao graf-cartao"><div class="graf-cab"><h3>Chuva</h3><span class="nota" id="nota-h-chuva"></span></div><div class="graf alto" id="h-chuva"></div></div>
+      <div class="cartao graf-cartao larga"><div class="graf-cab"><h3>Pressão ao nível do mar</h3><span class="nota" id="nota-h-pres"></span></div><div class="graf alto" id="h-pres"></div></div>
+    </div>
+    <div class="bloco">
+      <div class="bloco-cab"><h2>Resumo por dia</h2>
+        <div class="segmento" id="dia-faixa" role="group" aria-label="Dias">
+          <button type="button" data-d="7">7 dias</button>
+          <button type="button" data-d="31" aria-pressed="true">31 dias</button>
+          <button type="button" data-d="92">3 meses</button>
+        </div>
+      </div>
+      <div class="cartao tabela-wrap"><table class="tabela" id="tab-dias"></table></div>
+    </div>
+  </section>
+
+  <!-- ============ Estacao x modelo ============ -->
+  <section class="pagina" data-pag="modelo" hidden>
+    <div class="pag-cab">
+      <div><h1>Estação × modelo</h1><p class="nota">O que a estação mediu comparado à previsão do modelo para o mesmo local.</p></div>
+      <div class="segmento" id="cmp-faixa" role="group" aria-label="Período">
+        <button type="button" data-d="7" aria-pressed="true">7 dias</button>
+        <button type="button" data-d="30">30 dias</button>
+        <button type="button" data-d="60">60 dias</button>
+      </div>
+    </div>
+    <div class="metricas" id="cmp-metricas"></div>
+    <div class="grade-2">
+      <div class="cartao graf-cartao larga"><div class="graf-cab"><h3>Temperatura por hora</h3><span class="graf-leg" id="leg-c-temp"></span></div><div class="graf alto" id="c-temp"></div></div>
+      <div class="cartao graf-cartao larga"><div class="graf-cab"><h3>Chuva por dia</h3><span class="graf-leg" id="leg-c-chuva"></span></div><div class="graf alto" id="c-chuva"></div></div>
+    </div>
+    <p class="nota rodape-nota" id="cmp-info"></p>
+  </section>
+
+  <!-- ============ Estacao (diagnostico) ============ -->
+  <section class="pagina" data-pag="estacao" hidden>
+    <div class="pag-cab">
+      <div><h1>Estação</h1><p class="nota" id="est-info">Diagnóstico lido pelo servidor na rede local.</p></div>
+      <button class="btn btn-sec" type="button" id="best-atualizar">Atualizar</button>
+    </div>
+    <div class="alertas" id="est-alertas"></div>
+    <div class="grade-3" id="est-cartoes"></div>
+    <div class="bloco" id="pluv-bloco">
+      <div class="bloco-cab"><h2>Pluviômetro</h2><span class="nota" id="pluv-info"></span></div>
+      <div class="grade-3" id="pluv-resumo"></div>
+      <div class="cartao tabela-wrap pluv-tab"><table class="tabela" id="pluv-eventos"></table></div>
+    </div>
+  </section>
+
+  <!-- ============ Servidor ============ -->
+  <section class="pagina" data-pag="servidor" hidden>
+    <div class="pag-cab">
+      <div><h1>Servidor</h1><p class="nota" id="srv-info"></p></div>
+      <button class="btn btn-sec" type="button" id="bsrv-atualizar">Atualizar</button>
+    </div>
+    <div class="grade-3" id="srv-cartoes"></div>
+    <div class="bloco">
+      <div class="bloco-cab"><h2>Sessões ativas</h2><button class="btn btn-sec btn-peq" type="button" id="bencerrar">Encerrar as outras</button></div>
+      <div class="cartao" id="sessoes"></div>
+    </div>
+    <div class="bloco">
+      <div class="bloco-cab"><h2>Registro do servidor</h2><span class="nota" id="log-info"></span></div>
+      <div class="cartao log-cartao"><pre class="log" id="log" tabindex="0"></pre></div>
+    </div>
+  </section>
+
+  <!-- ============ Dados ============ -->
+  <section class="pagina" data-pag="dados" hidden>
+    <div class="pag-cab"><div><h1>Dados</h1><p class="nota">Exportação e acesso por outros sistemas.</p></div></div>
+    <div class="grade-2">
+      <div class="cartao">
+        <h3>Baixar leituras minuto a minuto</h3>
+        <p class="nota">Arquivo CSV com todas as colunas gravadas pela estação. Até 31 dias por arquivo.</p>
+        <form class="form-linha" id="fcsv">
+          <label>De<input type="date" id="csv-de" required></label>
+          <label>Até<input type="date" id="csv-ate" required></label>
+          <button class="btn btn-pri" type="submit">Baixar CSV</button>
+        </form>
+        <p class="msg" id="csv-msg" role="status"></p>
+      </div>
+      <div class="cartao">
+        <h3>API para outros sistemas</h3>
+        <p class="nota">Rotas <code>GET</code> em JSON. As abertas não pedem nada; as completas pedem o cabeçalho <code>Authorization: Bearer &lt;token_leitura&gt;</code> (chave em <code>backend/config.json</code>).</p>
+        <ul class="lista-api" id="lista-api"></ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="rodape">
+  <div class="rodape-in">
+    <span id="rodape-fonte">Medições da estação local. Previsão: Open-Meteo (CC BY 4.0).</span>
+    <span id="rodape-hora"></span>
+  </div>
+</footer>
+
+<dialog class="dialogo" id="dlogin" aria-labelledby="dlogin-tit">
+  <form id="flogin" method="dialog" novalidate>
+    <div class="dialogo-cab">
+      <div class="dialogo-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2.5"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div>
+      <h2 id="dlogin-tit">Área privada</h2>
+      <p class="nota">Entre para ver todos os dados da estação e do servidor.</p>
+    </div>
+    <label class="campo">Usuário<input id="lg-usuario" name="usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required maxlength="64"></label>
+    <label class="campo">Senha
+      <span class="senha-wrap"><input id="lg-senha" name="senha" type="password" autocomplete="current-password" required maxlength="256">
+        <button type="button" class="ver-senha" id="lg-ver" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      </span>
+    </label>
+    <label class="check"><input type="checkbox" id="lg-lembrar"> Manter conectado neste aparelho por 30 dias</label>
+    <p class="erro-form" id="lg-erro" role="alert" hidden></p>
+    <div class="dialogo-acoes">
+      <button class="btn btn-sec" type="button" id="lg-cancelar">Cancelar</button>
+      <button class="btn btn-pri" type="submit" id="lg-entrar">Entrar</button>
+    </div>
+    <p class="nota aviso-http" id="lg-http" hidden>Conexão sem criptografia (rede local). Fora de casa, use o endereço https.</p>
+  </form>
+</dialog>
+
+<div class="dica" id="dica" role="tooltip" hidden></div>
+</body>
+</html>

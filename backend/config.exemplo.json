@@ -1,0 +1,12 @@
+{
+  "porta": 8787,
+  "token_estacao": "troque-por-um-token-longo-e-aleatorio",
+  "token_leitura": "",
+  "banco": "dados/estacao.db",
+  "fuso_min": -180,
+  "nome": "Estação Meteorológica",
+  "local": "Fazenda (nome que aparece na página)",
+  "latitude": null,
+  "longitude": null,
+  "previsao_modelo": ""
+}

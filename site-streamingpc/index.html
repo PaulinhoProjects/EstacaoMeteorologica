@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paulo César · StreamingPC</title>
+<meta name="description" content="Atalhos de Paulo César: estação meteorológica, GitHub e LinkedIn.">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#07080d" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f5f8" media="(prefers-color-scheme: light)">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%2307080d'/%3E%3Ctext x='32' y='42' font-family='Arial,sans-serif' font-size='26' font-weight='700' text-anchor='middle' fill='%23a5b4fc'%3EPC%3C/text%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #07080d;
+    --bg-glow-1: rgba(99, 102, 241, .16);
+    --bg-glow-2: rgba(14, 165, 233, .10);
+    --card: rgba(255, 255, 255, .035);
+    --card-hover: rgba(255, 255, 255, .07);
+    --line: rgba(255, 255, 255, .08);
+    --line-hover: rgba(255, 255, 255, .18);
+    --text: #f1f2f6;
+    --muted: #8b90a3;
+    --faint: #5b6072;
+    --accent: #a5b4fc;
+    --ok: #34d399;
+    --shadow: 0 1px 0 rgba(255, 255, 255, .04) inset, 0 12px 32px -18px rgba(0, 0, 0, .8);
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      --bg: #f4f5f8;
+      --bg-glow-1: rgba(99, 102, 241, .12);
+      --bg-glow-2: rgba(14, 165, 233, .10);
+      --card: rgba(255, 255, 255, .75);
+      --card-hover: #ffffff;
+      --line: rgba(15, 23, 42, .08);
+      --line-hover: rgba(15, 23, 42, .18);
+      --text: #0f1222;
+      --muted: #5a6076;
+      --faint: #8a8fa3;
+      --accent: #4f46e5;
+      --ok: #059669;
+      --shadow: 0 1px 2px rgba(15, 23, 42, .04), 0 10px 28px -18px rgba(15, 23, 42, .35);
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 48px 16px;
+    background:
+      radial-gradient(60rem 40rem at 15% -10%, var(--bg-glow-1), transparent 60%),
+      radial-gradient(50rem 36rem at 110% 110%, var(--bg-glow-2), transparent 60%),
+      var(--bg);
+    color: var(--text);
+    font: 16px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { width: 100%; max-width: 440px; }
+
+  header { text-align: center; margin-bottom: 32px; }
+  .monograma {
+    width: 84px; height: 84px; margin: 0 auto 18px;
+    border-radius: 26px;
+    display: grid; place-items: center;
+    font-size: 30px; font-weight: 700; letter-spacing: -.02em;
+    color: var(--accent);
+    background: linear-gradient(145deg, var(--card-hover), var(--card));
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+  }
+  h1 { font-size: 28px; font-weight: 700; letter-spacing: -.025em; }
+  .dominio { margin-top: 4px; color: var(--muted); font-size: 14px; letter-spacing: .01em; }
+
+  nav { display: grid; gap: 12px; }
+  .atalho {
+    position: relative;
+    display: flex; align-items: center; gap: 14px;
+    padding: 14px 16px;
+    min-height: 68px;
+    border-radius: 18px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    box-shadow: var(--shadow);
+    color: inherit; text-decoration: none;
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    transition: background .2s ease, border-color .2s ease, transform .2s ease;
+  }
+  .atalho:hover { background: var(--card-hover); border-color: var(--line-hover); transform: translateY(-1px); }
+  .atalho:active { transform: translateY(0); }
+  .atalho:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .icone {
+    flex: none; width: 42px; height: 42px; border-radius: 12px;
+    display: grid; place-items: center;
+    color: #fff;
+  }
+  .icone svg { width: 22px; height: 22px; }
+  .texto { flex: 1; min-width: 0; }
+  .nome { display: block; font-weight: 600; font-size: 16px; letter-spacing: -.01em; }
+  .sub {
+    display: block; margin-top: 1px;
+    color: var(--muted); font-size: 13.5px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .seta { flex: none; color: var(--faint); transition: transform .2s ease, color .2s ease; }
+  .seta svg { width: 18px; height: 18px; display: block; }
+  .atalho:hover .seta { color: var(--text); transform: translateX(2px); }
+
+  .ao-vivo { display: inline-flex; align-items: center; gap: 6px; }
+  .ponto {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--ok);
+    box-shadow: 0 0 0 0 var(--ok);
+    animation: pulso 2.4s ease-out infinite;
+  }
+  @keyframes pulso {
+    0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 55%, transparent); }
+    70%, 100% { box-shadow: 0 0 0 7px transparent; }
+  }
+
+  .estacao  .icone { background: linear-gradient(140deg, #0ea5e9, #2563eb); }
+  .github   .icone { background: linear-gradient(140deg, #3b3f4a, #16181d); }
+  .linkedin .icone { background: linear-gradient(140deg, #0a84d0, #0a66c2); }
+  @media (prefers-color-scheme: light) {
+    .github .icone { background: linear-gradient(140deg, #2b2f38, #0f1115); }
+  }
+
+  footer { margin-top: 36px; text-align: center; color: var(--faint); font-size: 12.5px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="monograma" aria-hidden="true">PC</div>
+    <h1>Paulo César</h1>
+    <p class="dominio">streamingpc.site</p>
+  </header>
+
+  <nav aria-label="Atalhos">
+    <a class="atalho estacao" href="https://tempo.streamingpc.site/">
+      <span class="icone" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="M20 12h2"/><path d="m19.07 4.93-1.41 1.41"/><path d="M15.95 12.65a4 4 0 0 0-5.93-4.98"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z"/></svg>
+      </span>
+      <span class="texto">
+        <span class="nome">Estação meteorológica</span>
+        <span class="sub" id="estacao-sub">Tempo agora, previsão e histórico</span>
+      </span>
+      <span class="seta" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span>
+    </a>
+
+
+    <a class="atalho github" href="https://github.com/PaulinhoProjects" rel="noopener">
+      <span class="icone" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.53-1.33-1.29-1.69-1.29-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.96.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.8 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5Z"/></svg>
+      </span>
+      <span class="texto">
+        <span class="nome">GitHub</span>
+        <span class="sub">PaulinhoProjects</span>
+      </span>
+      <span class="seta" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span>
+    </a>
+
+    <a class="atalho linkedin" href="https://www.linkedin.com/in/paulo-c%C3%A9sar-almeida-ferreira-584203222/" rel="noopener">
+      <span class="icone" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.94 8.5H3.56V20h3.38V8.5ZM5.25 3a1.96 1.96 0 1 0 0 3.92 1.96 1.96 0 0 0 0-3.92ZM20.44 13.4c0-3.1-1.66-4.54-3.87-4.54a3.34 3.34 0 0 0-3.02 1.66V8.5h-3.37V20h3.37v-6.06c0-1.6.3-3.14 2.28-3.14 1.95 0 1.97 1.83 1.97 3.24V20h3.38l-.01-6.6Z"/></svg>
+      </span>
+      <span class="texto">
+        <span class="nome">LinkedIn</span>
+        <span class="sub">Perfil profissional</span>
+      </span>
+      <span class="seta" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></span>
+    </a>
+  </nav>
+
+  <footer>© <span id="ano">2026</span> Paulo César</footer>
+</main>
+
+<script>
+  document.getElementById('ano').textContent = new Date().getFullYear();
+
+  // Leitura ao vivo da estação no atalho (a API libera CORS). Se falhar, fica o texto fixo.
+  (async () => {
+    const API = 'https://tempo.streamingpc.site/api';
+    const sub = document.getElementById('estacao-sub');
+    const nf = (v, d) => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+    try {
+      const r = await fetch(API + '/publico', { cache: 'no-store' });
+      if (!r.ok) return;
+      const m = (await r.json()).estacao;
+      if (!m || !Number.isFinite(m.temp_c)) return;
+      const minutos = (Date.now() - Date.parse(m.utc)) / 60000;
+      if (!(minutos < 20)) return;  // leitura antiga: melhor nao mostrar como "agora"
+      const partes = [nf(m.temp_c, 1) + ' °C'];
+      if (Number.isFinite(m.umid_pct)) partes.push(nf(m.umid_pct, 0) + ' %');
+      if (Number.isFinite(m.vento_kmh)) partes.push('vento ' + nf(m.vento_kmh, 0) + ' km/h' + (m.direcao ? ' ' + m.direcao : ''));
+      sub.innerHTML = '<span class="ao-vivo"><span class="ponto" aria-hidden="true"></span>Agora: ' + partes.join(' · ') + '</span>';
+    } catch (_) { /* sem conexão com a estação: mantém o texto fixo */ }
+  })();
+</script>
+</body>
+</html>

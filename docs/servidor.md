@@ -1,0 +1,262 @@
+# Servidor da estação
+
+Recebe os dados enviados pela estação, guarda num banco SQLite, mostra uma página completa e oferece uma API para outros sistemas, como o sistema de gestão.
+
+- **Roda no PC de casa,** com o Node 22.5 ou mais novo. Não precisa instalar pacotes: o SQLite já vem no Node.
+- **Fica acessível pela internet** pelo túnel Cloudflare, gratuito e com https, sem abrir portas no roteador.
+- **Arquivos:**
+  - `backend/servidor.js`: rotas HTTP;
+  - `backend/banco.js`: SQLite;
+  - `backend/calculos.js`: valores calculados;
+  - `frontend/index.html`: página;
+  - `tests/servidor/`: testes.
+
+## Primeira execução
+
+1. A configuração fica em `backend/config.json`. O modelo é `config.exemplo.json`.
+
+   | Chave | Para que serve |
+   |---|---|
+   | `porta` | Porta HTTP. Padrão: 8787. |
+   | `token_estacao` | Senha que a estação envia em cada lote. Informe o mesmo valor no painel da estação, em ⚙ › Ajustes › Servidor › Token. Use 12 caracteres ou mais. |
+   | `token_leitura` | Vazio: página e API abertas para leitura. Preenchido: exige essa chave na API, por `Authorization: Bearer` ou `?chave=`. A página pede a chave uma vez. |
+   | `banco` | Arquivo do banco. Padrão: `backend/dados/estacao.db`. |
+   | `fuso_min` | Fuso usado para "hoje" e para o resumo diário. Brasília: −180. |
+   | `nome` | Título da página. |
+   | `local` | Nome do lugar, mostrado abaixo do título (por exemplo, o nome da fazenda). |
+   | `latitude`, `longitude` | Coordenadas da estação em graus decimais (por exemplo `-15.7801`, `-47.9292`). Ativam a previsão do tempo. Vazias: a página mostra só o que foi medido. |
+   | `previsao_modelo` | Opcional. Modelo do Open-Meteo, por exemplo `ecmwf_ifs025`. Vazio: o Open-Meteo escolhe o melhor modelo para o local. |
+
+2. Inicie o servidor:
+
+   ```powershell
+   node D:\EstacaoMeteorologica\backend\servidor.js
+   ```
+
+3. Na primeira execução, o Windows pergunta se o Node pode usar a rede. Libere **só para redes privadas**.
+4. No painel da estação, em ⚙ › Ajustes › Servidor, preencha:
+   - **Endereço:** `http://<IP do PC>:8787/api/estacao` na rede de casa, ou o endereço https do túnel (veja abaixo);
+   - **Token:** o `token_estacao`.
+5. Abra `http://localhost:8787/` no PC. O terminal mostra cada lote recebido, por exemplo `estacao-d1284c: 30 leituras, 30 novas`.
+
+`config.json` e `dados/` são seus: não compartilhe o token nem o banco.
+
+## O que a página mostra
+
+A página tem duas partes: uma aberta, para qualquer pessoa com o endereço, e uma área privada, que pede login. Os arquivos ficam em `frontend/`: `index.html`, `app.css`, `app.js` e `icone.svg`. A versão anterior foi guardada em `frontend-antigo/`.
+
+**Parte aberta.** Usa só a rota `/api/publico`.
+- **Agora:** temperatura com sensação, mínima e máxima do dia; umidade e ponto de orvalho; vento com direção e máxima da última hora; chuva de hoje; pressão ao nível do mar (do modelo enquanto o BMP280 estiver sem medir).
+- **Alertas:**
+  - estação sem enviar dados;
+  - chovendo agora;
+  - trovoadas nas próximas 12 h;
+  - rajadas de 50 km/h ou mais;
+  - chuva forte (20 mm ou mais, com 60% de chance);
+  - geada;
+  - calor de 34 °C ou mais;
+  - UV muito alto (só até as 15 h).
+- **Previsão:** próximas 24 horas, 7 dias, nascer e pôr do sol, UV e rajada prevista.
+
+**Área privada.** Pede login e tem abas:
+
+| Aba | Conteúdo |
+|---|---|
+| Visão geral | Tudo da parte aberta e mais: gráficos das últimas 24 h (temperatura, umidade, vento e chuva), chuva acumulada (hoje, 7 e 30 dias, mês, ano e última chuva), extremos do mês e rosa dos ventos de 7 dias. |
+| Histórico | Gráficos de 24 h, 3 dias, 7 dias, 30 dias e 1 ano (temperatura com faixa de mínima e máxima, umidade, vento médio e máximo, chuva e pressão) e tabela por dia com cobertura de dados. |
+| Estação × modelo | Erro médio e viés de temperatura, umidade e vento; chuva medida e prevista; gráficos da estação, do modelo na hora e da previsão feita 24 h antes. |
+| Estação | Diagnóstico lido pelo servidor na rede local, em `estacao_url` (padrão `http://estacao.local`): Wi-Fi e sinal, envio, sensores, relógio, cartão, sistema e ajustes, com alertas. |
+| Servidor | Serviço, banco, computador, previsão, acesso, sessões abertas (com "Encerrar as outras") e as últimas linhas do `servidor.log`. |
+| Dados | Exportação em CSV (até 31 dias) e lista das rotas da API. |
+
+### Login e segurança
+
+- **Criar ou trocar a senha:** rode `node backend\definir-senha.js` no PC servidor e reinicie a tarefa "Servidor Estacao". O script pede o usuário e a senha (mínimo 10 caracteres) e grava em `config.json` só o hash scrypt. Se ainda não existir, ele também cria `token_leitura`.
+- **Sessão:**
+  - cookie `HttpOnly`, `SameSite=Strict` e, pelo endereço https, `Secure`;
+  - o banco guarda só o SHA-256 do token;
+  - sem "manter conectado", a sessão termina ao fechar o navegador (no máximo 12 h); com a opção marcada, dura 30 dias e se renova com o uso.
+- **Proteções:**
+  - 5 senhas erradas do mesmo endereço bloqueiam por 15 min, e 30 erradas no total bloqueiam todo mundo pelo mesmo tempo;
+  - login vindo de outro site é recusado;
+  - a página carrega só arquivos do próprio servidor (`Content-Security-Policy`), não pode ser aberta dentro de outro site e envia HSTS pelo https.
+- **Rede local:** pelo `http://192.168.0.120:8787` a senha passa sem criptografia na rede de casa. Fora dela, use sempre o https.
+
+## Painel do servidor no Windows
+
+O atalho **Estação Ciclus**, na pasta do projeto, abre uma janela que liga o servidor, se ele estiver desligado, e mostra o estado a cada 15 s:
+
+| Linha | Verde | Amarelo ou vermelho |
+|---|---|---|
+| Servidor | Ligado e respondendo. | Porta ocupada sem resposta, ou desligado. |
+| Dados chegando da estação | Último envio há até 3 min. | Até 15 min amarelo; mais que isso, vermelho. |
+| Estação na rede local | Envio em dia, cartão, relógio e sensores ok. Consulta direta a `estacao.local`. | Falha no envio ou num componente. Cinza quando a estação está em outra rede, o que é normal em campo. |
+| Condições agora | Última leitura. | Leitura com mais de 15 min. |
+| Previsão | Consulta ao Open-Meteo em dia. | Última consulta falhou ou internet fora. |
+| Banco de dados | Tamanho do arquivo. | — |
+
+Botões: iniciar ou parar o servidor, abrir o painel web, abrir a página da estação, ver o registro (`backend/dados/servidor.log`) e atualizar.
+
+- O servidor roda como processo próprio: fechar a janela não o desliga.
+- Abrir o atalho de novo com o servidor já ligado só mostra o estado.
+- Para recriar o atalho, ou colocar uma cópia na Área de Trabalho:
+
+  ```powershell
+  powershell -ExecutionPolicy Bypass -File D:\EstacaoMeteorologica\launcher\criar-atalho.ps1 -AreaDeTrabalho
+  ```
+
+Os arquivos ficam em `launcher/`: `Estacao.ps1` (a janela), `criar-atalho.ps1` e `estacao.ico`. Não há dependências além do Windows PowerShell 5.1 e do Node.js.
+
+O painel funciona de três jeitos:
+
+- **PC servidor** (existe a tarefa "Servidor Estacao"): os botões Iniciar e Parar comandam a tarefa agendada e pedem confirmação de administrador. O painel nunca liga um segundo servidor.
+- **Outro PC da rede** (modo remoto): crie `launcher/painel.json` nesse PC. O painel só acompanha o servidor remoto: não liga servidor local, esconde o botão Iniciar/Parar e mostra no banco o total de leituras. O arquivo fica só nesse PC, porque o `exportar.ps1` não o copia.
+
+  ```json
+  {
+    "servidor": "http://192.168.0.120:8787",
+    "estacao": "http://192.168.0.30",
+    "registro": "\\\\DESKTOP-O27EMEC\\EstacaoMeteorologica\\backend\\dados\\servidor.log"
+  }
+  ```
+
+  Os campos `estacao` (para quando `estacao.local` não resolve), `registro` (para o botão Ver registro) e `token_leitura` são opcionais.
+- **Sem tarefa e sem `painel.json`**: é o modo antigo. O painel liga o servidor neste PC ao abrir.
+
+## Iniciar sozinho com o Windows
+
+No PC servidor, use o instalador. Rode-o no PowerShell **como administrador**:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File D:\EstacaoMeteorologica\implantacao\instalar-servidor.ps1
+```
+
+O instalador cria a tarefa agendada "Servidor Estacao", que roda como SYSTEM, sobe com o Windows e se reinicia 1 minuto depois de uma queda. Ele também libera o firewall, desliga a suspensão e cria o atalho. O registro do servidor fica em `backend/dados/servidor.log` (opção `--log` do `servidor.js`). O passo a passo completo da mudança de PC está em [migracao-servidor.md](migracao-servidor.md).
+
+- Para iniciar agora: `schtasks /Run /TN "Servidor Estacao"`.
+- Para parar: `schtasks /End /TN "Servidor Estacao"`.
+- Para remover o agendamento: `schtasks /Delete /TN "Servidor Estacao" /F`.
+
+O PC precisa ficar ligado e sem suspensão. Enquanto ele estiver desligado, nada se perde: a estação guarda os registros no cartão e envia tudo quando o servidor voltar.
+
+## Acesso pela internet (túnel Cloudflare)
+
+Em campo, a estação fica em outra rede e precisa de um endereço público com https.
+
+1. Instale o `cloudflared`:
+
+   ```powershell
+   winget install --id Cloudflare.cloudflared
+   ```
+
+2. **Teste rápido, sem conta e sem domínio.** O endereço muda a cada vez que o comando roda, então serve só para testar:
+
+   ```powershell
+   cloudflared tunnel --url http://localhost:8787
+   ```
+
+   O comando mostra um endereço `https://xxxx.trycloudflare.com`. Na estação, use `https://xxxx.trycloudflare.com/api/estacao`.
+
+3. **Uso definitivo.** Precisa de uma conta gratuita na Cloudflare e de um domínio administrado por ela.
+   1. No painel Cloudflare, vá em Zero Trust › Networks › Tunnels › Create tunnel (tipo Cloudflared).
+   2. Siga o comando que o painel mostra para instalar o túnel como serviço do Windows.
+   3. Em Public Hostname, aponte, por exemplo, `tempo.seudominio.com.br` para `http://localhost:8787`.
+   4. Na estação, use `https://tempo.seudominio.com.br/api/estacao`.
+
+A estação confere o certificado https com a data do relógio dela. Por isso, se o relógio estiver muito errado, o envio por https falha até a hora ser acertada.
+
+## API de leitura (para o sistema de gestão e outros)
+
+Desde 30/11/2026, só `/api/saude`, `/api/config`, `/api/publico` e `/api/sessao` são abertas. As outras pedem login, ou, para outros sistemas, o cabeçalho `Authorization: Bearer <token_leitura>`. O painel do Windows lê a chave do `config.json` no PC servidor e do `launcher/painel.json` nos outros PCs. As rotas `/api/admin/servidor`, `/api/admin/estacao`, `/api/admin/log` e `/api/admin/sessoes` alimentam as abas Estação e Servidor.
+
+Todas as rotas são `GET` e respondem JSON, exceto o CSV. O CORS é liberado.
+
+| Rota | O que devolve |
+|---|---|
+| `/api/estacoes` | Lista de estações, com firmware, altitude, último contato e total de leituras. |
+| `/api/estacoes/{id}/atual` | Última leitura em `medidos` e valores calculados em `calculados`: pressão no local e ao nível do mar, com variação e tendência em 3 h; ponto de orvalho; chuva de 10 min, 1 h, hoje e 24 h; intensidade; mín./máx. do dia; vento máximo da última hora; sensação térmica. |
+| `/api/estacoes/{id}/leituras?de=&ate=` | Leituras minuto a minuto, até 31 dias por consulta. Com `&formato=csv`, baixa um CSV com as colunas do cartão. |
+| `/api/estacoes/{id}/serie?de=&ate=&passo=` | Resumo por intervalo, em segundos (por exemplo 3600 = hora, 86400 = dia, alinhado ao fuso local). Traz temperatura, umidade e pressão (mín./máx./média), chuva total, vento médio e máximo e direção predominante. Sem `passo`, o servidor escolhe um passo que dê até 600 pontos. |
+| `/api/estacoes/{id}/resumo` | Chuva de hoje, 7 dias, 30 dias, mês e ano; última chuva; extremos do mês; rosa dos ventos de 7 dias. |
+| `/api/previsao` | Previsão do modelo, por hora e por dia, com os 7 dias passados e o risco de geada de cada dia. Responde 404 sem coordenadas. |
+| `/api/estacoes/{id}/comparacao?dias=7` | Estação × modelo, de 1 a 60 dias: cada hora com `medido`, `modelo` (na hora) e `p24` (previsto 24 h antes); resumo diário; `estatisticas` com viés, erro médio e acerto de chuva. |
+| `/api/saude` | Confirma que o servidor está no ar. |
+
+- `de` e `ate` aceitam ISO 8601 (`2026-11-29T00:00:00-03:00`) ou segundos Unix. Sem eles, a consulta cobre as últimas 24 h.
+- O `utc` de cada leitura marca o **fim** do minuto medido.
+- Exemplo:
+
+  ```powershell
+  Invoke-RestMethod "http://localhost:8787/api/estacoes/estacao-d1284c/serie?passo=86400&de=2026-11-01T00:00:00-03:00"
+  ```
+
+## Cópia de segurança
+
+O banco inteiro é o arquivo `backend/dados/estacao.db`. Uma estação gera cerca de 1.440 linhas por dia, menos de 100 MB por ano. Não copie o arquivo com o servidor ligado: use o `backup.js`, que faz a cópia pelo próprio SQLite (inclui o que ainda está no `-wal`).
+
+### Backup automático para o Google Drive
+
+No PC servidor, logado com o usuário que tem o Google Drive para computador conectado, rode uma vez no PowerShell normal (não precisa ser administrador):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File C:\EstacaoMeteorologica\implantacao\instalar-backup.ps1
+```
+
+O instalador procura a pasta `Meu Drive` (por exemplo `G:\Meu Drive`), cria nela `Backup Estacao Meteorologica`, agenda a tarefa "Backup Estacao" e faz o primeiro backup. Para outra pasta: `-Pasta "G:\Meu Drive\Outra pasta"`; para outro intervalo: `-Horas 12`.
+
+A cada 6 horas, e 5 minutos depois do login, a tarefa roda `backend\backup.js`, sem abrir janela:
+
+1. copia o banco com `VACUUM INTO` e confere a cópia (`integrity_check` e contagem de leituras);
+2. compacta em `backend/dados/backups/estacao-AAAAMMDD-HHMMZ.db.gz` (hora em UTC);
+3. copia o arquivo para a pasta do Drive, junto com o `config.json`, e reenvia o que não subiu numa falha anterior;
+4. apaga os antigos: na nuvem ficam todos os dos últimos 7 dias, um por dia até 90 dias e um por mês para sempre; no PC ficam os últimos 7 dias (os que ainda não subiram não são apagados);
+5. grava `backend/dados/backup-estado.json` e uma linha em `backend/dados/backup.log`.
+
+O cartão **Backup** na aba **Servidor** do painel mostra o último backup completo, o destino e quantas cópias há na nuvem. Fica "Atrasado" depois de 13 h sem backup completo e "Falhou" se a última tentativa deu erro.
+
+Cuidados:
+
+- A tarefa roda com o usuário logado, porque o Google Drive só existe na sessão dele. Se o PC reiniciar e ninguém entrar, não há backup até o login; ao entrar, ele roda e envia o atrasado.
+- O `config.json` vai junto porque guarda a senha (só o hash) e as chaves; sem ele, a estação não conseguiria enviar para um servidor restaurado. Para não enviá-lo, acrescente `--sem-config` à tarefa.
+- Para rodar agora: `schtasks /Run /TN "Backup Estacao"`. Para remover: `schtasks /Delete /TN "Backup Estacao" /F`.
+- Backup manual, sem a tarefa: `node backend\backup.js --pasta "G:\Meu Drive\Backup Estacao Meteorologica"` (sem `--pasta`, só o backup local).
+
+### Restaurar
+
+1. Pare o servidor: `schtasks /End /TN "Servidor Estacao"`.
+2. Restaure o backup escolhido:
+   ```powershell
+   node backend\backup.js --restaurar "G:\Meu Drive\Backup Estacao Meteorologica\estacao-20261201-1800Z.db.gz"
+   ```
+   O script confere o backup, guarda o banco atual em `backend/dados/estacao-substituido-<data>.db` e põe o backup no lugar.
+3. Ligue o servidor: `schtasks /Run /TN "Servidor Estacao"`.
+
+Num PC novo, instale o sistema (`implantacao/instalar-servidor.ps1`), copie o `config.json` do Drive para `backend/` e restaure o banco. As leituras recebidas depois do backup não estão nele, mas continuam no cartão MicroSD da estação.
+
+O cartão da estação também guarda tudo. Se o banco se perder, use "Reenviar todo o histórico do cartão" no painel da estação.
+
+## Histórico do pluviômetro
+
+Desde 01/12/2026, com o firmware 2026.12.01a ou mais novo, o servidor lê a página da estação (`estacao_url`) a cada 30 s e guarda na tabela `eventos_chuva` cada basculada válida e cada pulso rejeitado, com a hora e o tempo de contato fechado. A estação guarda só os 8 últimos eventos e perde tudo ao reiniciar; o servidor fica com o histórico. A aba **Estação** da área privada mostra o resumo de 24 h e de 7 dias e os 60 eventos mais recentes; a API é `GET /api/admin/pluviometro` (login ou chave de leitura). Para desligar a coleta, use `"coletar_pluviometro": false` no `config.json`. O valor oficial da chuva continua sendo o das leituras de 1 minuto; os eventos servem para diagnóstico.
+
+## Correção de chuva falsa
+
+Para tirar pulsos de chuva comprovadamente falsos de minutos específicos, sem apagar o resto da leitura, rode no PC servidor, na pasta `D:\EstacaoMeteorologica`. O servidor pode continuar ligado.
+
+1. Conferir o que vai mudar (nada é gravado):
+   ```powershell
+   node backend\descartar-chuva.js 2026-12-01T07:52:00Z 2026-12-01T08:17:00Z
+   ```
+2. Aplicar, com o motivo:
+   ```powershell
+   node backend\descartar-chuva.js --confirmar "pulsos falsos sem chuva" 2026-12-01T07:52:00Z 2026-12-01T08:17:00Z
+   ```
+
+Os horários são os do registro em UTC, como aparecem no CSV. Antes de gravar, o script faz uma cópia do banco em `backend/dados/estacao-antes-correcao-chuva-<data>.db`. Depois, zera `chuva_pulsos` e `chuva_mm` desses minutos e anota o valor antigo, o motivo e a hora na tabela `correcoes`. O contador bruto `chuva_pulsos_desde_boot` continua como veio da estação. O reenvio do cartão não desfaz a correção, porque o servidor ignora os minutos que já existem. Se o banco for reconstruído do zero a partir do cartão, rode a correção de novo.
+
+## Testes
+
+```powershell
+node --test D:\EstacaoMeteorologica\tests\servidor\servidor.test.js
+node --test D:\EstacaoMeteorologica\tests\servidor\backup.test.js
+```
