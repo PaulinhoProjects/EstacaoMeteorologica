@@ -34,14 +34,16 @@
 ## 🧭 Como funciona
 
 ```mermaid
-flowchart LR
+flowchart TB
     subgraph Campo["🌾 Estação (caixa IP65)"]
+        direction LR
         S["Sensores<br/>DHT22 · BMP280<br/>anemômetro · biruta<br/>pluviômetro"] --> E["ESP32<br/>coleta a cada minuto"]
         R["DS3231<br/>relógio"] --> E
         E --> SD[("MicroSD<br/>CSV por dia")]
     end
     E -- "Wi-Fi · HTTP<br/>envio com recuperação" --> API
     subgraph PC["🖥️ PC servidor (Windows)"]
+        direction LR
         API["servidor.js<br/>Node.js"] --> DB[("SQLite")]
         DB -. "a cada 6 h" .-> GD["☁️ Google Drive"]
         OM["Open-Meteo"] --> API
