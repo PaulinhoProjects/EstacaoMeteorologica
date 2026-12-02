@@ -72,6 +72,20 @@ A página tem duas partes: uma aberta, para qualquer pessoa com o endereço, e u
 ### Login e segurança
 
 - **Criar ou trocar a senha:** rode `node backend\definir-senha.js` no PC servidor e reinicie a tarefa "Servidor Estacao". O script pede o usuário e a senha (mínimo 10 caracteres) e grava em `config.json` só o hash scrypt. Se ainda não existir, ele também cria `token_leitura`.
+- **Outras pessoas (só leitura):** cada pessoa tem o próprio login, guardado na lista `usuarios` do `config.json`. Depois de qualquer mudança, reinicie a tarefa "Servidor Estacao".
+
+  ```powershell
+  node backend\definir-senha.js --leitura          # cria o usuário, ou troca a senha se ele já existir
+  node backend\definir-senha.js --listar           # mostra os usuários e o papel de cada um
+  node backend\definir-senha.js --remover NOME     # apaga o usuário; as sessões dele deixam de valer
+  ```
+
+  | Papel | Vê | Não vê nem faz |
+  | --- | --- | --- |
+  | administrador | tudo | |
+  | só leitura | Visão geral, Histórico, Estação × modelo, Estação, Servidor (serviço, banco, backup, computador, previsão) e Dados, incluindo o download de CSV | registro do servidor, sessões ativas (com os IPs dos aparelhos), coordenadas do local e o botão "Encerrar as outras" |
+
+  O servidor recusa essas partes com o código 403, então escondê-las na página não é a única proteção. Nenhum dos dois papéis altera configurações pelo site: elas mudam só no `config.json` do servidor e nos ajustes da página da própria estação, que tem senha própria. A chave `token_leitura` (painel do Windows) tem acesso de administrador.
 - **Sessão:**
   - cookie `HttpOnly`, `SameSite=Strict` e, pelo endereço https, `Secure`;
   - o banco guarda só o SHA-256 do token;

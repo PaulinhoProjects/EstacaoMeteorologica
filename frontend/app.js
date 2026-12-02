@@ -748,14 +748,16 @@
       kv('Tamanho', b.bytes ? `${bytes(b.bytes)} compactado` : '—') + kv('Leituras no backup', b.leituras != null ? b.leituras.toLocaleString('pt-BR') : '—'));
   }
   async function carregarServidor() {
-    const [s, ses, log] = await Promise.all([api('/api/admin/servidor'), api('/api/admin/sessoes'), api('/api/admin/log')]);
+    const adm = S.papel === 'admin';
+    const [s, ses, log] = await Promise.all([api('/api/admin/servidor'),
+      adm ? api('/api/admin/sessoes') : [], adm ? api('/api/admin/log') : { arquivo: null, linhas: [] }]);
     $('srv-info').textContent = `${s.sistema.nome} · ${s.sistema.plataforma} · atualizado às ${hhmm(s.agora)}`;
     const memUso = 1 - s.sistema.memoria_livre / s.sistema.memoria_total;
     const p = s.previsao;
     $('srv-cartoes').innerHTML = [
       cartaoDiag('servidor', 'Serviço', selo('', 'No ar'),
         kv('Ligado há', duracao(s.uptime_s)) + kv('Iniciado em', dataHora(s.iniciado)) + kv('Node.js', `<code>${esc(s.node)}</code>`) +
-        kv('Processo', `pid ${s.pid} · porta ${s.porta}`) + kv('Memória do processo', bytes(s.processo.memoria_rss)) + kv('Registro em arquivo', s.log ? 'sim' : 'não (rodando sem --log)')),
+        kv('Processo', `pid ${s.pid} · porta ${s.porta}`) + kv('Memória do processo', bytes(s.processo.memoria_rss)) + (adm ? kv('Registro em arquivo', s.log ? 'sim' : 'não (rodando sem --log)') : '')),
       cartaoDiag('banco', 'Banco de dados', null,
         kv('Arquivo', `<code>${esc(s.banco.arquivo)}</code> · ${bytes(s.banco.bytes)}`) + kv('Leituras', s.banco.leituras.toLocaleString('pt-BR')) +
         kv('Previsões guardadas', s.banco.previsoes.toLocaleString('pt-BR')) + kv('Estações', s.banco.estacoes) +
@@ -766,15 +768,17 @@
         `<div class="linha-kv" style="display:block"><div style="display:flex;justify-content:space-between"><span>Memória em uso</span><b>${nf(memUso * 100, 0)}% de ${bytes(s.sistema.memoria_total)}</b></div><div class="medidor"><i style="width:${memUso * 100}%"></i></div></div>`),
       cartaoDiag('nuvem', 'Previsão', p && !p.erro ? (p.desatualizada ? selo('aviso', 'Atrasada') : selo('', 'Em dia')) : selo('neutro', 'Desativada'),
         p && !p.erro ? kv('Fonte', esc(p.fonte)) + kv('Última consulta', `${dataHora(p.obtida)} <span class="nota">(${ha(p.obtida)})</span>`) +
-          kv('Modelo', esc(p.modelo)) + kv('Coordenadas', `${nf(p.latitude, 4)}, ${nf(p.longitude, 4)}`) + kv('Atualização', 'a cada 30 min') : kv('Situação', 'sem coordenadas ou sem resposta')),
+          kv('Modelo', esc(p.modelo)) + (p.latitude != null ? kv('Coordenadas', `${nf(p.latitude, 4)}, ${nf(p.longitude, 4)}`) : '') + kv('Atualização', 'a cada 30 min') : kv('Situação', 'sem coordenadas ou sem resposta')),
       cartaoDiag('cadeado', 'Acesso', s.acesso.https ? selo('', 'https') : selo('aviso', 'rede local (http)'),
         kv('Seu endereço', `<code>${esc(s.acesso.ip)}</code>`) + kv('Chave para outros sistemas', s.acesso.token_leitura ? 'configurada' : 'não configurada') +
-        kv('Estação na rede', `<code>${esc(s.estacao_url)}</code>`) + kv('Sessão', 'cookie seguro, sem acesso por scripts')),
+        kv('Estação na rede', `<code>${esc(s.estacao_url)}</code>`) + kv('Sessão', 'cookie seguro, sem acesso por scripts') +
+        kv('Seu acesso', adm ? 'administrador' : 'só leitura')),
     ].join('');
+    if (!adm) return;
     $('sessoes').innerHTML = ses.length ? ses.map(x => {
       const a = agente(x.agente);
       return `<div class="sessao"><div class="sessao-ic">${ic(a.movel ? 'celular' : 'maquina')}</div>
-        <div class="sessao-d"><b>${esc(a.txt)}</b>${x.atual ? ' ' + selo('', 'este aparelho') : ''}<span class="sessao-s">${esc(x.ip || '—')} · entrou ${dataHora(x.criada)} · visto ${ha(x.visto)}</span></div>
+        <div class="sessao-d"><b>${esc(a.txt)}</b>${x.atual ? ' ' + selo('', 'este aparelho') : ''}<span class="sessao-s">${esc(x.usuario || '—')}${x.papel === 'leitura' ? ' (só leitura)' : ''} · ${esc(x.ip || '—')} · entrou ${dataHora(x.criada)} · visto ${ha(x.visto)}</span></div>
         <span class="nota">expira ${ddmm(x.expira)}</span></div>`;
     }).join('') : '<div class="vazio">Nenhuma sessão.</div>';
     $('bencerrar').disabled = ses.length < 2;
@@ -899,7 +903,7 @@
       const r = await postar('/api/entrar', { usuario, senha, lembrar: $('lg-lembrar').checked });
       $('lg-senha').value = '';
       $('dlogin').close();
-      entrou(r.usuario);
+      entrou(r.usuario, null, r.papel);
       if (location.hash === '' || location.hash === '#geral') carregarAba(); else irPara();
     } catch (e) {
       erro.textContent = e.message || 'Não foi possível entrar.'; erro.hidden = false;
@@ -907,18 +911,19 @@
     } finally { bt.disabled = false; bt.textContent = 'Entrar'; }
   };
 
-  function entrou(usuario, expira) {
-    S.logado = true; S.usuario = usuario;
+  function entrou(usuario, expira, papel) {
+    S.logado = true; S.usuario = usuario; S.papel = papel || 'leitura';
     document.body.classList.add('logado');
+    document.body.classList.toggle('leitura', S.papel !== 'admin');
     $('bentrar').hidden = true; $('usuario').hidden = false; $('abas').hidden = false;
     $('geral-priv').hidden = false; $('convite').hidden = true;
     $('usuario-nome').textContent = usuario;
     $('avatar').textContent = (usuario || '?').slice(0, 1).toUpperCase();
-    $('menu-info').textContent = `Conectado como ${usuario}` + (expira ? ` · sessão até ${ddmm(expira)}` : '');
+    $('menu-info').textContent = `Conectado como ${usuario}` + (S.papel === 'admin' ? '' : ' (só leitura)') + (expira ? ` · sessão até ${ddmm(expira)}` : '');
   }
   function saiu() {
-    S.logado = false; S.usuario = null; S.est = null;
-    document.body.classList.remove('logado');
+    S.logado = false; S.usuario = null; S.papel = null; S.est = null;
+    document.body.classList.remove('logado', 'leitura');
     $('bentrar').hidden = false; $('usuario').hidden = true; $('abas').hidden = true;
     $('geral-priv').hidden = true; $('convite').hidden = false; $('menu-usuario').hidden = true;
     ['est-cartoes', 'srv-cartoes', 'sessoes', 'log', 'tab-dias', 'cmp-metricas', 'acumulados', 'extremos', 'rosa'].forEach(id => { $(id).innerHTML = ''; });
@@ -945,7 +950,7 @@
   (async () => {
     try {
       const s = await api('/api/sessao');
-      if (s.logado) entrou(s.usuario, s.expira); else saiu();
+      if (s.logado) entrou(s.usuario, s.expira, s.papel); else saiu();
     } catch { saiu(); }
     S.sessaoConferida = true;
     irPara();

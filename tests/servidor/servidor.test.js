@@ -11,13 +11,16 @@ const calc = require('../../backend/calculos');
 const TOKEN = 'token-de-teste-123456';
 const LEITURA = 'leitura-de-teste-123456';
 const SENHA = 'senha-de-teste-longa';
+const SENHA_CASA = 'senha-da-casa-longa';
 const { gerarHash } = require('../../backend/acesso');
 const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'estacao-'));
 let srv, base;
 
 test.before(async () => {
   srv = iniciar({ porta: 0, token_estacao: TOKEN, token_leitura: LEITURA, banco: path.join(pasta, 't.db'), fuso_min: -180, nome: 'Teste',
-    admin_usuario: 'paulo', admin_senha: await gerarHash(SENHA), estacao_url: 'http://127.0.0.1:9' });
+    admin_usuario: 'paulo', admin_senha: await gerarHash(SENHA), estacao_url: 'http://127.0.0.1:9',
+    usuarios: [{ usuario: 'casa', senha: await gerarHash(SENHA_CASA), papel: 'leitura' },
+      { usuario: 'Paulo', senha: await gerarHash('nao-deve-valer'), papel: 'leitura' }] });  // repete o admin: ignorado
   await new Promise(r => srv.servidor.once('listening', r));
   base = `http://127.0.0.1:${srv.servidor.address().port}`;
 });
@@ -228,7 +231,9 @@ test('login cria sessão HttpOnly/SameSite e logout encerra', async () => {
   assert.doesNotMatch(ck, /Secure/);  // http local; pelo tunel (https) vai Secure
   const cookie = ck.split(';')[0];
   const comCookie = u => fetch(base + u, { headers: { Cookie: cookie } });
-  assert.deepEqual(Object.keys(await (await comCookie('/api/sessao')).json()).sort(), ['expira', 'logado', 'usuario']);
+  const sessao = await (await comCookie('/api/sessao')).json();
+  assert.deepEqual(Object.keys(sessao).sort(), ['expira', 'logado', 'papel', 'usuario']);
+  assert.equal(sessao.papel, 'admin');
   assert.equal((await comCookie('/api/estacoes/estacao-abc123/atual')).status, 200);
   const sv = await (await comCookie('/api/admin/servidor')).json();
   assert.ok(sv.banco.leituras > 0 && sv.node && sv.acesso);
@@ -239,6 +244,69 @@ test('login cria sessão HttpOnly/SameSite e logout encerra', async () => {
   r = await fetch(base + '/api/sair', { method: 'POST', headers: { Cookie: cookie } });
   assert.match(r.headers.get('set-cookie'), /Max-Age=0/);
   assert.equal((await comCookie('/api/admin/servidor')).status, 401);
+});
+
+test('usuário só leitura vê o painel, mas não log, sessões, coordenadas nem encerra sessões', async () => {
+  assert.equal((await entrar({ usuario: 'casa', senha: SENHA })).status, 401);          // senha do admin não serve
+  assert.equal((await entrar({ usuario: 'paulo', senha: 'nao-deve-valer' })).status, 401);  // nome repetido na lista é ignorado
+  const r = await entrar({ usuario: 'CASA', senha: SENHA_CASA });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), { usuario: 'casa', papel: 'leitura' });
+  const cookie = r.headers.get('set-cookie').split(';')[0];
+  const comCookie = (u, o = {}) => fetch(base + u, { ...o, headers: { Cookie: cookie, ...(o.headers || {}) } });
+  assert.equal((await (await comCookie('/api/sessao')).json()).papel, 'leitura');
+  for (const u of ['/api/estacoes', '/api/estacoes/estacao-abc123/atual', '/api/estacoes/estacao-abc123/resumo',
+    '/api/estacoes/estacao-abc123/comparacao', '/api/admin/estacao', '/api/admin/pluviometro']) {
+    assert.equal((await comCookie(u)).status, 200, u);
+  }
+  const sv = await (await comCookie('/api/admin/servidor')).json();
+  assert.equal(sv.papel, 'leitura');
+  assert.equal(sv.log, false);
+  for (const u of ['/api/admin/log', '/api/admin/sessoes']) assert.equal((await comCookie(u)).status, 403, u);
+  assert.equal((await comCookie('/api/admin/sessoes/encerrar', { method: 'POST' })).status, 403);
+  // o admin vê quem está conectado e com qual papel
+  const adm = (await entrar({ usuario: 'paulo', senha: SENHA })).headers.get('set-cookie').split(';')[0];
+  const ses = await (await fetch(base + '/api/admin/sessoes', { headers: { Cookie: adm } })).json();
+  assert.ok(ses.some(s => s.usuario === 'casa' && s.papel === 'leitura'));
+  assert.equal((await comCookie('/api/sair', { method: 'POST' })).status, 200);
+});
+
+test('coordenadas só para o administrador; usuário removido perde a sessão', async () => {
+  const { criarAcesso } = require('../../backend/acesso');
+  const { abrir } = require('../../backend/banco');
+  const banco = abrir(path.join(pasta, 'acesso.db'));
+  const cfg = { admin_usuario: 'paulo', admin_senha: await gerarHash(SENHA), usuarios: [{ usuario: 'casa', senha: await gerarHash(SENHA_CASA), papel: 'qualquer' }] };
+  const req = (h = {}) => ({ headers: { host: 'x', ...h }, socket: { remoteAddress: '127.0.0.1' } });
+  const r = await criarAcesso(cfg, banco).entrar(req(), { usuario: 'casa', senha: SENHA_CASA });
+  assert.equal(r.corpo.papel, 'leitura');  // papel desconhecido vira o mais restrito
+  const ck = { cookie: r.extras['Set-Cookie'].split(';')[0] };
+  assert.equal(criarAcesso(cfg, banco).autorizado(req(ck)), 'leitura');
+  // config sem o usuario (como depois de --remover e reiniciar): a sessao deixa de valer
+  assert.equal(criarAcesso({ ...cfg, usuarios: [] }, banco).autorizado(req(ck)), null);
+  assert.equal(criarAcesso(cfg, banco).autorizado(req(ck)), null);  // e foi apagada
+  banco.fechar();
+
+  const j = { timezone: 'America/Sao_Paulo', utc_offset_seconds: -10800, elevation: 800,
+    current: { time: 1796000000, temperature_2m: 22, weather_code: 2, is_day: 1, cloud_cover: 40, pressure_msl: 1012, surface_pressure: 925 },
+    hourly: { time: [], temperature_2m: [], relative_humidity_2m: [], precipitation_probability: [], precipitation: [], weather_code: [],
+      wind_speed_10m: [], wind_gusts_10m: [], wind_direction_10m: [], is_day: [], pressure_msl: [] },
+    daily: { time: [], temperature_2m_min: [], temperature_2m_max: [], precipitation_sum: [], weather_code: [], et0_fao_evapotranspiration: [] } };
+  const s2 = iniciar({ porta: 0, token_estacao: TOKEN, token_leitura: LEITURA, banco: path.join(pasta, 'coord.db'), fuso_min: -180,
+    admin_usuario: 'paulo', admin_senha: cfg.admin_senha, usuarios: cfg.usuarios, latitude: -20.5, longitude: -45.1,
+    coletar_pluviometro: false, buscar: async () => ({ ok: true, json: async () => j }) });
+  await new Promise(ok => s2.servidor.once('listening', ok));
+  const b2 = `http://127.0.0.1:${s2.servidor.address().port}`;
+  const login = async (usuario, senha) => (await fetch(b2 + '/api/entrar', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ usuario, senha }) })).headers.get('set-cookie').split(';')[0];
+  const servidor = async c => (await (await fetch(b2 + '/api/admin/servidor', { headers: { Cookie: c } })).json()).previsao;
+  try {
+    const pa = await servidor(await login('paulo', SENHA));
+    assert.equal(pa.latitude, -20.5);
+    const pl = await servidor(await login('casa', SENHA_CASA));
+    assert.equal(pl.fonte, pa.fonte);
+    assert.equal(pl.latitude, undefined);
+    assert.equal(pl.longitude, undefined);
+  } finally { s2.parar(); }
 });
 
 test('https pelo túnel: cookie Secure e HSTS', async () => {

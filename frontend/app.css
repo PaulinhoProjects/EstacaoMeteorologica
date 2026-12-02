@@ -481,3 +481,6 @@ svg.wx .nevoa { stroke: #94a3b8; stroke-width: 2.2; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Usuario "so leitura": sem sessoes nem registro do servidor */
+body.leitura .so-admin { display: none; }

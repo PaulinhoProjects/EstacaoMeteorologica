@@ -1,6 +1,7 @@
 // Area privada: login com senha (scrypt), sessoes em cookie HttpOnly e limite de tentativas.
 // Sem dependencias externas. A senha nunca e gravada: so o hash, em backend/config.json
-// ("admin_usuario" e "admin_senha"), criado por backend/definir-senha.js.
+// ("admin_usuario"/"admin_senha" e a lista "usuarios"), criado por backend/definir-senha.js.
+// Papeis: "admin" ve tudo; "leitura" ve o painel e o diagnostico, sem log, sessoes e coordenadas.
 'use strict';
 const crypto = require('node:crypto');
 
@@ -70,7 +71,23 @@ const agoraS = () => Math.floor(Date.now() / 1000);
 
 // ---------- acesso ----------
 
+// Todos os logins: o administrador principal (admin_usuario/admin_senha) e a lista "usuarios".
+// Nome sem diferenca de maiusculas; papel desconhecido vira "leitura" (o mais restrito).
+function listaUsuarios(cfg) {
+  const lista = [];
+  if (cfg.admin_usuario && cfg.admin_senha) lista.push({ usuario: cfg.admin_usuario, senha: cfg.admin_senha, papel: 'admin' });
+  for (const u of cfg.usuarios || []) {
+    if (!u || typeof u.usuario !== 'string' || typeof u.senha !== 'string' || !u.usuario || !u.senha) continue;
+    if (lista.some(x => x.usuario.toLowerCase() === u.usuario.toLowerCase())) continue;
+    lista.push({ usuario: u.usuario, senha: u.senha, papel: u.papel === 'admin' ? 'admin' : 'leitura' });
+  }
+  return lista;
+}
+
 function criarAcesso(cfg, banco) {
+  const usuarios = listaUsuarios(cfg);
+  const buscar = nome => usuarios.find(u => u.usuario.toLowerCase() === String(nome).toLowerCase()) || null;
+  let hashFalso = null;  // para conferir no mesmo tempo quando o usuario nao existe
   const falhas = new Map();  // ip -> { n, desde, ate }
   let global = { n: 0, desde: 0 };
 
@@ -105,22 +122,27 @@ function criarAcesso(cfg, banco) {
     const agora = agoraS();
     const s = banco.sessao(hash, agora);
     if (!s) return null;
+    // Usuario removido do config.json: a sessao deixa de valer (o papel vem sempre do config atual).
+    const u = buscar(s.usuario);
+    if (!u) { banco.apagarSessao(hash); return null; }
     if (agora - s.visto > 60) banco.tocarSessao(hash, agora, s.expira - s.criada > SESSAO_CURTA_S ? agora + SESSAO_LONGA_S : s.expira);
-    return { usuario: s.usuario, hash, criada: s.criada, expira: s.expira };
+    return { usuario: u.usuario, papel: u.papel, hash, criada: s.criada, expira: s.expira };
   }
 
-  // Area privada: sessao do navegador ou, para outros sistemas, a chave token_leitura.
+  // Area privada: sessao do navegador ou, para outros sistemas, a chave token_leitura
+  // (usada pelo painel do Windows, com acesso de administrador). Devolve o papel ou null.
   function autorizado(req) {
-    if (sessao(req)) return true;
+    const s = sessao(req);
+    if (s) return s.papel;
     const chave = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-    if (!cfg.token_leitura || !chave) return false;
+    if (!cfg.token_leitura || !chave) return null;
     const a = Buffer.from(chave), b = Buffer.from(cfg.token_leitura);
-    return a.length === b.length && crypto.timingSafeEqual(a, b);
+    return a.length === b.length && crypto.timingSafeEqual(a, b) ? 'admin' : null;
   }
 
   async function entrar(req, corpo) {
     if (!mesmaOrigem(req)) return { codigo: 403, corpo: { erro: 'Origem não permitida.' } };
-    if (!cfg.admin_usuario || !cfg.admin_senha) {
+    if (!usuarios.length) {
       return { codigo: 503, corpo: { erro: 'Acesso ainda não configurado. No PC servidor, rode: node backend\\definir-senha.js' } };
     }
     const ip = ipCliente(req), agora = agoraS();
@@ -128,11 +150,11 @@ function criarAcesso(cfg, banco) {
     if (espera) return { codigo: 429, corpo: { erro: `Muitas tentativas. Tente de novo em ${Math.ceil(espera / 60)} min.` }, extras: { 'Retry-After': String(espera) } };
     const usuario = typeof corpo.usuario === 'string' ? corpo.usuario.trim().slice(0, 64) : '';
     const senha = typeof corpo.senha === 'string' ? corpo.senha.slice(0, 256) : '';
-    // Confere a senha mesmo com usuario errado: o tempo de resposta nao revela qual dos dois falhou.
-    const senhaOk = await conferirSenha(senha, cfg.admin_senha);
-    const usuarioOk = usuario.length === cfg.admin_usuario.length &&
-      crypto.timingSafeEqual(Buffer.from(usuario.toLowerCase()), Buffer.from(cfg.admin_usuario.toLowerCase()));
-    if (!(senhaOk && usuarioOk)) {
+    // Confere uma senha mesmo com usuario inexistente: o tempo de resposta nao revela qual dos dois falhou.
+    const u = buscar(usuario);
+    if (!u && !hashFalso) hashFalso = await gerarHash(crypto.randomBytes(16).toString('hex'));
+    const senhaOk = await conferirSenha(senha, u ? u.senha : hashFalso);
+    if (!(u && senhaOk)) {
       registrarFalha(ip, agora);
       console.log(`${new Date().toISOString()} login recusado (${ip})`);
       await new Promise(r => setTimeout(r, 400 + Math.random() * 400));
@@ -141,12 +163,12 @@ function criarAcesso(cfg, banco) {
     falhas.delete(ip);
     const token = crypto.randomBytes(32).toString('base64url');
     const duracao = corpo.lembrar ? SESSAO_LONGA_S : SESSAO_CURTA_S;
-    banco.criarSessao({ hash: sha256(token), usuario: cfg.admin_usuario, criada: agora, expira: agora + duracao, ip,
+    banco.criarSessao({ hash: sha256(token), usuario: u.usuario, criada: agora, expira: agora + duracao, ip,
       agente: String(req.headers['user-agent'] || '').slice(0, 200) });
-    console.log(`${new Date().toISOString()} login de ${cfg.admin_usuario} (${ip})`);
+    console.log(`${new Date().toISOString()} login de ${u.usuario} [${u.papel}] (${ip})`);
     // Sem Max-Age o cookie some ao fechar o navegador; com "manter conectado" dura 30 dias.
     const ck = corpo.lembrar ? cookie(req, token, duracao) : cookie(req, token, duracao).replace(/; Max-Age=\d+/, '');
-    return { codigo: 200, corpo: { usuario: cfg.admin_usuario }, extras: { 'Set-Cookie': ck } };
+    return { codigo: 200, corpo: { usuario: u.usuario, papel: u.papel }, extras: { 'Set-Cookie': ck } };
   }
 
   function sair(req) {
@@ -158,8 +180,10 @@ function criarAcesso(cfg, banco) {
 
   function listarSessoes(req) {
     const atual = sessao(req);
-    return banco.sessoes(agoraS()).map(s => ({
-      atual: !!atual && s.hash === atual.hash, criada: s.criada, visto: s.visto, expira: s.expira, ip: s.ip, agente: s.agente,
+    // So as sessoes de usuarios que ainda existem (as de removidos nao valem mais).
+    return banco.sessoes(agoraS()).filter(s => buscar(s.usuario)).map(s => ({
+      atual: !!atual && s.hash === atual.hash, usuario: s.usuario, papel: buscar(s.usuario).papel,
+      criada: s.criada, visto: s.visto, expira: s.expira, ip: s.ip, agente: s.agente,
     }));
   }
 
@@ -167,10 +191,12 @@ function criarAcesso(cfg, banco) {
     if (!mesmaOrigem(req)) return { codigo: 403, corpo: { erro: 'Origem não permitida.' } };
     const s = sessao(req);
     if (!s) return { codigo: 401, corpo: { erro: 'Entre para continuar.' } };
+    if (s.papel !== 'admin') return { codigo: 403, corpo: { erro: 'Disponível só para o administrador.' } };
     return { codigo: 200, corpo: { encerradas: banco.apagarOutrasSessoes(s.hash) } };
   }
 
-  return { sessao, autorizado, entrar, sair, listarSessoes, encerrarOutras, ipCliente, viaHttps };
+  const configurado = () => usuarios.length > 0;
+  return { sessao, autorizado, entrar, sair, listarSessoes, encerrarOutras, configurado, ipCliente, viaHttps };
 }
 
-module.exports = { criarAcesso, gerarHash, conferirSenha, lerCookies };
+module.exports = { criarAcesso, listaUsuarios, gerarHash, conferirSenha, lerCookies };

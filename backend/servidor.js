@@ -47,6 +47,8 @@ function lerConfig() {
     // consultada pelo servidor para o diagnostico (a estacao nao fica exposta na internet).
     admin_usuario: arq.admin_usuario || '',
     admin_senha: arq.admin_senha || '',
+    // Outros logins: [{ usuario, senha (hash), papel: "leitura" | "admin" }].
+    usuarios: Array.isArray(arq.usuarios) ? arq.usuarios : [],
     estacao_url: String(process.env.ESTACAO_URL || arq.estacao_url || 'http://estacao.local').replace(/\/+$/, ''),
   };
   if (!path.isAbsolute(c.banco)) c.banco = path.join(__dirname, c.banco);
@@ -164,10 +166,11 @@ async function api(req, res, u, cfg, banco, prev, acesso, info) {
   if (partes[1] === 'publico') return enviar(res, 200, await publico(cfg, banco, prev));
   if (partes[1] === 'sessao') {
     const s = acesso.sessao(req);
-    return enviar(res, 200, s ? { logado: true, usuario: s.usuario, expira: iso(s.expira) } : { logado: false, configurado: !!(cfg.admin_usuario && cfg.admin_senha) });
+    return enviar(res, 200, s ? { logado: true, usuario: s.usuario, papel: s.papel, expira: iso(s.expira) } : { logado: false, configurado: acesso.configurado() });
   }
-  if (!acesso.autorizado(req)) return erro(res, 401, 'Entre na área privada para ver estes dados.');
-  if (partes[1] === 'admin') return admin(req, res, partes[2], cfg, banco, prev, acesso, info);
+  const papel = acesso.autorizado(req);
+  if (!papel) return erro(res, 401, 'Entre na área privada para ver estes dados.');
+  if (partes[1] === 'admin') return admin(req, res, partes[2], cfg, banco, prev, acesso, info, papel);
   if (partes[1] === 'previsao') {
     if (!prev.ativa) return erro(res, 404, 'Previsão não configurada: informe latitude e longitude em backend/config.json.');
     try { return enviar(res, 200, await prev.obter()); } catch (e) { return erro(res, 502, 'Previsão indisponível no momento.'); }
@@ -311,12 +314,18 @@ async function coletarPluviometro(cfg, banco, estado) {
   }
 }
 
-async function admin(req, res, recurso, cfg, banco, prev, acesso, info) {
+// Papel "leitura": ve o diagnostico da estacao, do pluviometro e do servidor, sem log,
+// sessoes (IPs dos aparelhos) nem coordenadas do local.
+const SO_ADMIN = new Set(['log', 'sessoes']);
+
+async function admin(req, res, recurso, cfg, banco, prev, acesso, info, papel) {
+  if (papel !== 'admin' && SO_ADMIN.has(recurso)) return erro(res, 403, 'Disponível só para o administrador.');
   if (recurso === 'servidor') {
+    const adm = papel === 'admin';
     const arquivos = ['', '-wal', '-shm'].map(x => cfg.banco + x).filter(f => fs.existsSync(f));
     const mem = process.memoryUsage();
     let p = null;
-    if (prev.ativa) { try { const d = await prev.obter(); p = { fonte: d.fonte, obtida: d.obtida, desatualizada: !!d.desatualizada, modelo: cfg.previsao_modelo || 'automático', latitude: cfg.latitude, longitude: cfg.longitude }; } catch { p = { erro: true }; } }
+    if (prev.ativa) { try { const d = await prev.obter(); p = { fonte: d.fonte, obtida: d.obtida, desatualizada: !!d.desatualizada, modelo: cfg.previsao_modelo || 'automático', ...(adm ? { latitude: cfg.latitude, longitude: cfg.longitude } : {}) }; } catch { p = { erro: true }; } }
     const c = banco.contagens();
     let backup = null;
     try { backup = JSON.parse(fs.readFileSync(path.join(path.dirname(cfg.banco), 'backup-estado.json'), 'utf8')); } catch {}
@@ -331,7 +340,7 @@ async function admin(req, res, recurso, cfg, banco, prev, acesso, info) {
         primeira_leitura: c.primeira_leitura && iso(c.primeira_leitura), ultima_previsao: c.ultima_previsao && iso(c.ultima_previsao) },
       previsao: p, estacao_url: cfg.estacao_url,
       acesso: { https: acesso.viaHttps(req), ip: acesso.ipCliente(req), token_leitura: !!cfg.token_leitura },
-      log: !!info.log,
+      log: adm && !!info.log, papel,
     });
   }
   if (recurso === 'log') return enviar(res, 200, { arquivo: info.log ? path.basename(info.log) : null, linhas: caudaLog(info.log) });
