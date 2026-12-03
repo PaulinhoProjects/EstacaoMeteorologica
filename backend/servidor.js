@@ -279,14 +279,44 @@ function caudaLog(arq, linhas = 200) {
   } finally { fs.closeSync(fd); }
 }
 
+// IP da estacao guardado por nome (ex.: estacao.local). No Windows, cada busca do nome
+// .local (mDNS) leva cerca de 3 s quando sai do cache do sistema; com o IP guardado a
+// leitura leva dezenas de ms. Se a estacao parar de responder nesse IP (mudou no
+// roteador), o nome e procurado de novo na mesma leitura.
+const IP_ESTACAO = new Map();  // nome -> ip
+const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/;
+const procurarNome = async nome => (await require('node:dns').promises.lookup(nome, { family: 4 })).address;
+
 // Pagina /dados da estacao, lida pelo servidor na rede local (com limite de tempo).
-async function lerEstacao(url) {
+async function lerEstacao(url, procurar = procurarNome) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), 5000);
-  try {
-    const r = await fetch(url + '/dados', { signal: ctl.signal, cache: 'no-store' });
+  const u = new URL(url);
+  const nome = u.hostname;
+  const porNome = !IPV4.test(nome) && nome !== 'localhost';
+  const ler = async ip => {
+    const alvo = new URL('/dados', u);
+    if (ip) alvo.hostname = ip;
+    const r = await fetch(alvo, { signal: ctl.signal, cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    const d = await r.json();
+    return r.json();
+  };
+  try {
+    let d;
+    if (!porNome) d = await ler(null);
+    else {
+      const guardado = IP_ESTACAO.get(nome);
+      try {
+        const ip = guardado || await procurar(nome);
+        IP_ESTACAO.set(nome, ip);
+        d = await ler(ip);
+      } catch (e) {
+        IP_ESTACAO.delete(nome);
+        if (!guardado || ctl.signal.aborted) throw e;
+        IP_ESTACAO.set(nome, await procurar(nome));
+        d = await ler(IP_ESTACAO.get(nome));
+      }
+    }
     for (const k of Object.keys(d)) if (/senha|token|pass/i.test(k) && typeof d[k] !== 'boolean') delete d[k];
     return d;
   } finally { clearTimeout(t); }
@@ -486,4 +516,4 @@ if (require.main === module) {
   const log = registrarEmArquivo(process.argv);
   iniciar(undefined, { log });
 }
-module.exports = { iniciar };
+module.exports = { iniciar, lerEstacao };

@@ -5,7 +5,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { iniciar } = require('../../backend/servidor');
+const { iniciar, lerEstacao } = require('../../backend/servidor');
 const calc = require('../../backend/calculos');
 
 const TOKEN = 'token-de-teste-123456';
@@ -366,4 +366,29 @@ test('guarda os eventos do pluviômetro lidos da estação, sem repetir', async 
   } finally {
     s2.parar(); est.close(); fs.rmSync(pasta2, { recursive: true, force: true });
   }
+});
+
+test('estação por nome: guarda o IP e procura de novo se ela mudar de endereço', async () => {
+  const http = require('node:http');
+  const subir = ip => new Promise(ok => { const s = http.createServer((q, r) => { r.setHeader('Content-Type', 'application/json'); r.end(JSON.stringify({ ip, senha_padrao: true, srv_token: 'segredo' })); }); s.listen(porta, ip, () => ok(s)); });
+  let porta = 0;
+  let est = await subir('127.0.0.1');
+  porta = est.address().port;
+  const respostas = ['127.0.0.1', '127.0.0.2'];
+  let buscas = 0;
+  const procurar = async () => respostas[Math.min(buscas++, respostas.length - 1)];
+  const url = `http://estacao-teste.local:${porta}`;
+  try {
+    let d = await lerEstacao(url, procurar);
+    assert.equal(d.ip, '127.0.0.1');
+    assert.equal(d.srv_token, undefined);      // chaves não saem da estação
+    assert.equal(d.senha_padrao, true);        // sim/não pode
+    await lerEstacao(url, procurar);
+    assert.equal(buscas, 1);                   // segunda leitura usou o IP guardado
+    await new Promise(ok => est.close(ok));
+    est = await subir('127.0.0.2');            // a estação mudou de IP
+    d = await lerEstacao(url, procurar);
+    assert.equal(d.ip, '127.0.0.2');
+    assert.equal(buscas, 2);                   // procurou o nome de novo na mesma leitura
+  } finally { est.close(); }
 });
