@@ -196,7 +196,7 @@ function criarAcesso(cfg, banco) {
   }
 
   const configurado = () => usuarios.length > 0;
-  return { sessao, autorizado, entrar, sair, listarSessoes, encerrarOutras, configurado, ipCliente, viaHttps };
+  return { sessao, autorizado, entrar, sair, listarSessoes, encerrarOutras, configurado, ipCliente, viaHttps, mesmaOrigem };
 }
 
 module.exports = { criarAcesso, listaUsuarios, gerarHash, conferirSenha, lerCookies };

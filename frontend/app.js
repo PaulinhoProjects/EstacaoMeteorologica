@@ -975,6 +975,101 @@
     if (location.hash && location.hash !== '#geral') location.hash = '#geral'; else carregarAba();
   };
 
+  // ---------- app instalado e notificações ----------
+  // O service worker só funciona em https (ou localhost): pelo IP da rede local fica sem.
+  const swPronto = ('serviceWorker' in navigator && window.isSecureContext)
+    ? navigator.serviceWorker.register('/sw.js').then(() => navigator.serviceWorker.ready).catch(() => null) : Promise.resolve(null);
+  const NT = { reg: null, insc: null, chave: null };
+  const ehIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const b64Bytes = s => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
+  const prefsNT = () => ({ avisos: $('nt-avisos').checked, chuva: $('nt-chuva').checked, estacao: $('nt-estacao').checked });
+  function estadoNT(txt, { dica = '', ativo = false, podeAtivar = true, opcoes = true } = {}) {
+    $('nt-estado').textContent = txt;
+    $('nt-dica').innerHTML = dica; $('nt-dica').hidden = !dica;
+    $('nt-opcoes').disabled = !opcoes;
+    $('nt-teste').hidden = !ativo;
+    const b = $('nt-ativar');
+    b.hidden = !podeAtivar && !ativo;
+    b.textContent = ativo ? 'Desativar' : 'Ativar';
+    b.className = 'btn ' + (ativo ? 'btn-sec' : 'btn-pri');
+  }
+  function erroNT(e) { $('nt-erro').textContent = e ? (e.message || String(e)) : ''; $('nt-erro').hidden = !e; }
+  async function abrirNotificacoes() {
+    $('menu-usuario').hidden = true;
+    erroNT(null);
+    $('dnotif').showModal();
+    estadoNT('Verificando…', { podeAtivar: false, opcoes: false });
+    if (!window.isSecureContext) {
+      return estadoNT('Indisponível por este endereço.', { podeAtivar: false, opcoes: false,
+        dica: 'As notificações só funcionam pelo endereço <strong>https</strong> do site (o mesmo de fora de casa). Pelo IP da rede local o navegador não permite.' });
+    }
+    if (ehIOS && !instalado) {
+      return estadoNT('No iPhone, primeiro instale o app.', { podeAtivar: false, opcoes: false,
+        dica: 'No <strong>Safari</strong>, toque em <strong>Compartilhar</strong> › <strong>Adicionar à Tela de Início</strong>. Depois abra a Estação pelo ícone novo, entre e volte aqui. (iOS 16.4 ou mais novo.)' });
+    }
+    if (!('PushManager' in window) || !('Notification' in window)) {
+      return estadoNT('Este navegador não recebe notificações.', { podeAtivar: false, opcoes: false });
+    }
+    try {
+      NT.reg = await Promise.race([swPronto, new Promise(r => setTimeout(() => r(null), 8000))]);
+      if (!NT.reg) throw new Error('O app não terminou de carregar. Feche e abra de novo.');
+      NT.chave = NT.chave || (await api('/api/push/chave')).chave;
+      NT.insc = await NT.reg.pushManager.getSubscription();
+      // Inscrição feita com outra chave (servidor reinstalado) não recebe nada: refaz.
+      if (NT.insc && NT.insc.options && NT.insc.options.applicationServerKey) {
+        const atual = new Uint8Array(NT.insc.options.applicationServerKey);
+        if (atual.join() !== b64Bytes(NT.chave).join()) { await NT.insc.unsubscribe().catch(() => {}); NT.insc = null; }
+      }
+      if (NT.insc) {
+        let r = await postar('/api/push/estado', { endpoint: NT.insc.endpoint });
+        if (!r.inscrito) r = await postar('/api/push/inscrever', { inscricao: NT.insc.toJSON(), prefs: prefsNT(), agente: navigator.userAgent });
+        $('nt-avisos').checked = r.prefs.avisos; $('nt-chuva').checked = r.prefs.chuva; $('nt-estacao').checked = r.prefs.estacao;
+        return estadoNT('Ativas neste aparelho.', { ativo: true });
+      }
+      if (Notification.permission === 'denied') {
+        return estadoNT('Bloqueadas neste aparelho.', { podeAtivar: false, opcoes: false,
+          dica: 'Libere as notificações deste site nas configurações do navegador (ou do app, no iPhone) e abra esta janela de novo.' });
+      }
+      estadoNT('Desativadas neste aparelho.', { dica: ehIOS || instalado ? '' : 'Dica: no Android, o menu do Chrome tem <strong>Instalar app</strong> (ou Adicionar à tela inicial).' });
+    } catch (e) { estadoNT('Não foi possível verificar.', { podeAtivar: false, opcoes: false }); erroNT(e); }
+  }
+  $('bnotif').onclick = () => abrirNotificacoes();
+  $('nt-fechar').onclick = () => $('dnotif').close();
+  $('nt-ativar').onclick = async () => {
+    const b = $('nt-ativar');
+    erroNT(null); b.disabled = true;
+    try {
+      if (NT.insc) {
+        const ep = NT.insc.endpoint;
+        await NT.insc.unsubscribe().catch(() => {});
+        NT.insc = null;
+        await postar('/api/push/cancelar', { endpoint: ep }).catch(() => {});
+        estadoNT('Desativadas neste aparelho.');
+      } else {
+        // subscribe() pede a permissão; precisa vir direto do toque no botão (iPhone).
+        NT.insc = await NT.reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64Bytes(NT.chave) });
+        await postar('/api/push/inscrever', { inscricao: NT.insc.toJSON(), prefs: prefsNT(), agente: navigator.userAgent });
+        estadoNT('Ativas neste aparelho.', { ativo: true });
+      }
+    } catch (e) {
+      if (Notification.permission === 'denied') estadoNT('Bloqueadas neste aparelho.', { podeAtivar: false, opcoes: false,
+        dica: 'Você recusou a permissão. Libere as notificações deste site nas configurações para ativar.' });
+      else erroNT(e);
+    } finally { b.disabled = false; }
+  };
+  $('nt-teste').onclick = async () => {
+    const b = $('nt-teste');
+    erroNT(null); b.disabled = true; b.textContent = 'Enviando…';
+    try { await postar('/api/push/teste', { endpoint: NT.insc.endpoint }); b.textContent = 'Enviado'; } catch (e) { erroNT(e); b.textContent = 'Enviar teste'; }
+    setTimeout(() => { b.disabled = false; b.textContent = 'Enviar teste'; }, 4000);
+  };
+  ['nt-avisos', 'nt-chuva', 'nt-estacao'].forEach(id => ($(id).onchange = async () => {
+    if (!NT.insc) return;
+    erroNT(null);
+    try { await postar('/api/push/inscrever', { inscricao: NT.insc.toJSON(), prefs: prefsNT(), agente: navigator.userAgent }); } catch (e) { erroNT(e); }
+  }));
+
   // ---------- início ----------
   aplicarTema();
   (async () => {

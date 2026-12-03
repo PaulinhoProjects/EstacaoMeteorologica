@@ -13,9 +13,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { abrir, CAMPOS } = require('./banco');
-const { criarAcesso } = require('./acesso');
+const { criarAcesso, listaUsuarios } = require('./acesso');
 const calc = require('./calculos');
 const previsao = require('./previsao');
+const { criarPush } = require('./push');
 
 const RAIZ = path.join(__dirname, '..');
 const PAGINAS = path.join(RAIZ, 'frontend');
@@ -49,6 +50,9 @@ function lerConfig() {
     admin_senha: arq.admin_senha || '',
     // Outros logins: [{ usuario, senha (hash), papel: "leitura" | "admin" }].
     usuarios: Array.isArray(arq.usuarios) ? arq.usuarios : [],
+    // Notificacoes: endereco publico do site (vai no 'sub' das chaves VAPID). false em push desliga.
+    push: arq.push !== false,
+    push_contato: arq.push_contato || 'https://tempo.streamingpc.site',
     estacao_url: String(process.env.ESTACAO_URL || arq.estacao_url || 'http://estacao.local').replace(/\/+$/, ''),
   };
   if (!path.isAbsolute(c.banco)) c.banco = path.join(__dirname, c.banco);
@@ -438,7 +442,8 @@ function resumo(id, banco, cfg, meta, agora) {
 
 // ---------- arquivos da pagina ----------
 
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml',
+  '.ico': 'image/x-icon', '.png': 'image/png', '.webmanifest': 'application/manifest+json; charset=utf-8' };
 function estatico(res, u) {
   const nome = u.pathname === '/' ? 'index.html' : decodeURIComponent(u.pathname.slice(1));
   const arq = path.join(PAGINAS, nome);
@@ -480,6 +485,22 @@ function iniciar(cfg = lerConfig(), info = {}) {
     relogioChuva = setInterval(coletar, COLETA_CHUVA_S * 1000);
     relogioChuva.unref();
   }
+  // Notificacoes no celular: chaves em backend/dados, avisos verificados a cada minuto.
+  let push = null, relogioPush = null;
+  if (cfg.push !== false) {
+    try {
+      push = criarPush({ arquivoChaves: cfg.push_chaves || path.join(path.dirname(cfg.banco), 'push-chaves.json'), banco,
+        sub: cfg.push_contato || 'https://tempo.streamingpc.site', enderecoValido: cfg.push_endereco_valido,
+        usuarioExiste: nome => listaUsuarios(cfg).some(x => x.usuario.toLowerCase() === String(nome).toLowerCase()),
+        log: (...a) => console.log(new Date().toISOString(), ...a) });
+      const verificar = () => publico(cfg, banco, prev).then(p => push.monitor(p)).catch(x => console.error(new Date().toISOString(), 'push:', x.message));
+      if (cfg.push_monitor !== false) {
+        verificar();
+        relogioPush = setInterval(verificar, 60 * 1000);
+        relogioPush.unref();
+      }
+    } catch (x) { console.error(new Date().toISOString(), 'push desativado:', x.message); push = null; }
+  }
   const servidor = http.createServer(async (req, res) => {
     try {
       const u = new URL(req.url, 'http://local');
@@ -496,6 +517,16 @@ function iniciar(cfg = lerConfig(), info = {}) {
           : u.pathname === '/api/sair' ? acesso.sair(req) : acesso.encerrarOutras(req);
         return enviar(res, r.codigo, r.corpo, undefined, r.extras || {});
       }
+      if (req.method === 'POST' && /^\/api\/push\/(inscrever|cancelar|teste|estado)$/.test(u.pathname)) {
+        if (!push) return erro(res, 503, 'Notificações desativadas no servidor.');
+        if (!acesso.mesmaOrigem(req)) return erro(res, 403, 'Origem não permitida.');
+        if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) return erro(res, 415, 'Envie JSON.');
+        let corpo;
+        try { corpo = JSON.parse(await lerCorpo(req)) || {}; } catch { return erro(res, 400, 'JSON inválido.'); }
+        const r = await push.rota(u.pathname.split('/').pop(), corpo, acesso.sessao(req));
+        return enviar(res, r.codigo, r.corpo);
+      }
+      if (u.pathname === '/api/push/chave' && req.method === 'GET') return push ? enviar(res, 200, { chave: push.chave }) : erro(res, 503, 'Notificações desativadas no servidor.');
       if (u.pathname.startsWith('/api/') && req.method === 'GET') {
         // Outros sistemas podem consultar pelo navegador (sem cookies: a area privada exige Bearer).
         res.setHeader('Access-Control-Allow-Origin', '*');
@@ -509,9 +540,9 @@ function iniciar(cfg = lerConfig(), info = {}) {
     }
   });
   servidor.listen(cfg.porta, () => console.log(`Servidor da estação em http://localhost:${cfg.porta}/ | banco ${cfg.banco} | previsão ${prev.ativa ? 'ativa' : 'sem coordenadas'}`));
-  const parar = () => { if (relogio) clearInterval(relogio); if (relogioChuva) clearInterval(relogioChuva); servidor.close(); banco.fechar(); };
+  const parar = () => { if (relogio) clearInterval(relogio); if (relogioChuva) clearInterval(relogioChuva); if (relogioPush) clearInterval(relogioPush); servidor.close(); banco.fechar(); };
   process.once('SIGINT', () => { parar(); process.exit(0); });
-  return { servidor, banco, parar, coletarPluviometro: () => coletarPluviometro(cfg, banco, info.coletaChuva || (info.coletaChuva = {})) };
+  return { servidor, banco, parar, push, verificarAvisos: async (agora) => push && push.monitor(await publico(cfg, banco, prev), agora), coletarPluviometro: () => coletarPluviometro(cfg, banco, info.coletaChuva || (info.coletaChuva = {})) };
 }
 
 // --log <arquivo>: grava a saida num arquivo (usado pela tarefa agendada do Windows, que

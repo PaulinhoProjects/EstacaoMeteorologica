@@ -9,6 +9,11 @@
 <meta name="theme-color" content="#f4f6fa" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a0e16" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="icone.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Estação">
 <link rel="stylesheet" href="app.css">
 <script src="app.js" defer></script>
 </head>
@@ -35,6 +40,7 @@
         </button>
         <div class="menu" id="menu-usuario" role="menu" hidden>
           <p class="menu-info" id="menu-info"></p>
+          <button type="button" role="menuitem" id="bnotif">Notificações neste aparelho</button>
           <button type="button" role="menuitem" id="bsair">Sair</button>
         </div>
       </div>
@@ -240,6 +246,29 @@
       <button class="btn btn-pri" type="submit" id="lg-entrar">Entrar</button>
     </div>
     <p class="nota aviso-http" id="lg-http" hidden>Conexão sem criptografia (rede local). Fora de casa, use o endereço https.</p>
+  </form>
+</dialog>
+
+<dialog class="dialogo" id="dnotif" aria-labelledby="dnotif-tit">
+  <form method="dialog" novalidate>
+    <div class="dialogo-cab">
+      <div class="dialogo-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg></div>
+      <h2 id="dnotif-tit">Notificações neste aparelho</h2>
+      <p class="nota" id="nt-estado" role="status">Verificando…</p>
+    </div>
+    <fieldset class="nt-opcoes" id="nt-opcoes">
+      <legend>Avisar quando</legend>
+      <label class="check"><input type="checkbox" id="nt-avisos" checked> Houver sinal de mudança do tempo</label>
+      <label class="check"><input type="checkbox" id="nt-chuva" checked> Começar a chover na estação</label>
+      <label class="check"><input type="checkbox" id="nt-estacao" checked> A estação parar de enviar ou voltar</label>
+    </fieldset>
+    <p class="nota nt-dica" id="nt-dica" hidden></p>
+    <p class="erro-form" id="nt-erro" role="alert" hidden></p>
+    <div class="dialogo-acoes">
+      <button class="btn btn-sec" type="button" id="nt-fechar">Fechar</button>
+      <button class="btn btn-sec" type="button" id="nt-teste" hidden>Enviar teste</button>
+      <button class="btn btn-pri" type="button" id="nt-ativar">Ativar</button>
+    </div>
   </form>
 </dialog>
 

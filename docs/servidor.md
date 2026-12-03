@@ -280,6 +280,24 @@ Para tirar pulsos de chuva comprovadamente falsos de minutos específicos, sem a
 
 Os horários são os do registro em UTC, como aparecem no CSV. Antes de gravar, o script faz uma cópia do banco em `backend/dados/estacao-antes-correcao-chuva-<data>.db`. Depois, zera `chuva_pulsos` e `chuva_mm` desses minutos e anota o valor antigo, o motivo e a hora na tabela `correcoes`. O contador bruto `chuva_pulsos_desde_boot` continua como veio da estação. O reenvio do cartão não desfaz a correção, porque o servidor ignora os minutos que já existem. Se o banco for reconstruído do zero a partir do cartão, rode a correção de novo.
 
+## App no celular e notificações
+
+O site pode ser instalado como app (PWA), sem loja. Use sempre o endereço **https** (https://tempo.streamingpc.site): pelo IP da rede local (http) o navegador não instala nem permite notificações.
+
+- **Android (Chrome):** abra o site, menu ⋮ › **Instalar app** (ou Adicionar à tela inicial).
+- **iPhone (iOS 16.4 ou mais novo):** no **Safari**, Compartilhar › **Adicionar à Tela de Início**. As notificações só funcionam no app aberto pelo ícone, não numa aba do Safari.
+- **Ativar:** no app, entre na área privada, toque no seu nome › **Notificações neste aparelho** › **Ativar** e permita. **Enviar teste** confirma a entrega. Cada aparelho escolhe o que recebe: sinais de mudança do tempo, início de chuva e estação parada/de volta. Qualquer login (administrador ou só leitura) pode ativar; os avisos não contêm dados sensíveis.
+
+Como funciona: `frontend/manifest.webmanifest` e os ícones PNG tornam o site instalável; `frontend/sw.js` guarda a última cópia da página e do resumo público para abrir sem internet e mostra as notificações. O servidor (`backend/push.js`, sem bibliotecas) cria na primeira execução as chaves VAPID em `backend/dados/push-chaves.json` (fora do git; se forem apagadas, cada aparelho precisa ativar de novo) e guarda os aparelhos na tabela `push_inscricoes`. A cada minuto compara o resumo público com o anterior e envia:
+
+| Aviso | Quando | Repetição |
+| --- | --- | --- |
+| Sinal de mudança do tempo | aparece um sinal da estação (os só do modelo não notificam) | o mesmo sinal no máximo a cada 3 h |
+| Começou a chover | `chovendo` passa de não para sim | no máximo 1 por hora |
+| Estação sem contato / voltou | sem dados por mais de 10 min / voltou a enviar | a cada mudança |
+
+A primeira verificação depois de ligar o servidor só registra o estado, então reiniciar não repete avisos. A mensagem é cifrada para o aparelho (RFC 8291) e enviada ao serviço do navegador (Google, Apple, Mozilla ou Microsoft); o servidor só aceita esses endereços. Inscrições recusadas pelo serviço (404/410), de usuários removidos ou com 30 falhas seguidas são apagadas. Limite: 50 aparelhos. Para desligar tudo: `"push": false` no `config.json`. O endereço em `push_contato` (padrão, o site https) vai nas chaves VAPID como contato.
+
 ## Testes
 
 ```powershell

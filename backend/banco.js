@@ -62,6 +62,19 @@ function abrir(arquivo) {
       registrado INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS eventos_chuva_utc ON eventos_chuva (estacao, utc);
+    -- Aparelhos inscritos para notificacoes (backend/push.js). endpoint e as chaves vem do navegador.
+    CREATE TABLE IF NOT EXISTS push_inscricoes (
+      endpoint TEXT PRIMARY KEY,
+      p256dh TEXT NOT NULL,
+      auth TEXT NOT NULL,
+      usuario TEXT NOT NULL,
+      criada INTEGER NOT NULL,
+      atualizada INTEGER NOT NULL,
+      prefs TEXT,
+      agente TEXT,
+      ultimo_envio INTEGER,
+      falhas INTEGER NOT NULL DEFAULT 0
+    ) WITHOUT ROWID;
   `);
   const inserir = db.prepare(`INSERT OR IGNORE INTO leituras (estacao, utc, ${CAMPOS.join(', ')}, recebido)
     VALUES (?, ?, ${CAMPOS.map(() => '?').join(', ')}, ?)`);
@@ -195,6 +208,23 @@ function abrir(arquivo) {
     },
     apagarSessao(hash) { db.prepare('DELETE FROM sessoes WHERE hash = ?').run(hash); },
     apagarOutrasSessoes(hash) { return Number(db.prepare('DELETE FROM sessoes WHERE hash <> ?').run(hash).changes); },
+    // ---------- notificacoes ----------
+    salvarInscricaoPush(i) {
+      db.prepare(`INSERT INTO push_inscricoes (endpoint, p256dh, auth, usuario, criada, atualizada, prefs, agente) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, usuario = excluded.usuario,
+        atualizada = excluded.atualizada, prefs = excluded.prefs, agente = excluded.agente, falhas = 0`)
+        .run(i.endpoint, i.p256dh, i.auth, i.usuario, i.agora, i.agora, i.prefs, i.agente || null);
+    },
+    inscricaoPush(endpoint) { return db.prepare('SELECT * FROM push_inscricoes WHERE endpoint = ?').get(endpoint) || null; },
+    inscricoesPush() { return db.prepare('SELECT * FROM push_inscricoes ORDER BY criada').all(); },
+    apagarInscricaoPush(endpoint) { db.prepare('DELETE FROM push_inscricoes WHERE endpoint = ?').run(endpoint); },
+    // Sucesso zera as falhas; 30 falhas seguidas (servico fora do ar por dias) apagam a inscricao.
+    marcarEnvioPush(endpoint, quando, falhou) {
+      if (falhou) {
+        db.prepare('UPDATE push_inscricoes SET falhas = falhas + 1 WHERE endpoint = ?').run(endpoint);
+        db.prepare('DELETE FROM push_inscricoes WHERE endpoint = ? AND falhas >= 30').run(endpoint);
+      } else db.prepare('UPDATE push_inscricoes SET ultimo_envio = ?, falhas = 0 WHERE endpoint = ?').run(quando, endpoint);
+    },
     // Totais para o painel do servidor.
     contagens() {
       return {

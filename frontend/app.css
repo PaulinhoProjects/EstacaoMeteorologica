@@ -435,6 +435,11 @@ input:focus-visible { outline: 2px solid var(--foco); outline-offset: 0; border-
 .dialogo-acoes { display: flex; gap: 10px; justify-content: flex-end; margin-top: 4px; }
 .dialogo-acoes .btn { flex: 1; height: 44px; }
 .aviso-http { text-align: center; }
+.nt-opcoes { border: 1px solid var(--linha); border-radius: 14px; padding: 12px 14px 14px; margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.nt-opcoes legend { padding: 0 6px; font-size: 12.5px; font-weight: 600; color: var(--texto-2); }
+.nt-opcoes:disabled { opacity: .55; }
+.nt-dica { background: var(--cartao-2); border-radius: 12px; padding: 10px 12px; line-height: 1.5; }
+#dnotif .dialogo-acoes { flex-wrap: wrap; }
 
 /* ---------- rodapé ---------- */
 .rodape { border-top: 1px solid var(--linha); }
