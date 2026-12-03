@@ -691,7 +691,8 @@
       if (fin(d.wifi_rssi) && d.wifi_rssi < -80) al.push(['aviso', 'wifi', 'Sinal de Wi-Fi fraco', `${d.wifi_rssi} dBm na estação.`]);
       const envioSel = d.envio === 'em_dia' || d.envio === 'enviando' ? selo('', ENVIO[d.envio]) : selo('aviso', ENVIO[d.envio] || d.envio);
       cards.push(cartaoDiag('wifi', 'Conexão e envio', envioSel,
-        kv('Rede Wi-Fi', esc(d.wifi_ssid || '—')) + kv('Sinal', d.wifi_ok ? sinal(d.wifi_rssi) : 'desconectada') + kv('IP', esc(d.wifi_ip || '—')) +
+        kv('Rede Wi-Fi', esc(d.wifi_ssid || '—')) + kv('Sinal', d.wifi_ok ? sinal(d.wifi_rssi) : 'desconectada') + kv('IP', d.wifi_ip && S.papel === 'admin' && /^[\d.]+$/.test(d.wifi_ip)
+          ? `<a href="http://${d.wifi_ip}/" target="_blank" rel="noopener">${esc(d.wifi_ip)}</a> <span class="nota">abre a página da estação (Wi-Fi de casa)</span>` : esc(d.wifi_ip || '—')) +
         kv('Último envio aceito', d.envio_ok ? `${hhmm(d.envio_ok)} <span class="nota">(${ha(d.envio_ok)})</span>` : '—') +
         kv('Envios desde que ligou', (d.envio_qtd || 0).toLocaleString('pt-BR')) +
         kv('Servidor', d.srv_url ? `<code title="${esc(d.srv_url)}">${esc(String(d.srv_url).replace(/^https?:\/\//, '').replace(/\/api\/estacao\/?$/, ''))}</code>` : '—')));
