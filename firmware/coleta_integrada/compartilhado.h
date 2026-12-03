@@ -5,7 +5,7 @@
 // alfabetica depois do principal; por isso as variaveis usadas em mais de um arquivo
 // sao declaradas aqui (extern) e definidas no arquivo dono.
 
-#define VERSAO_FIRMWARE "2026.12.01a"
+#define VERSAO_FIRMWARE "2026.12.03a"
 
 constexpr size_t NOME_MAX = 40;
 constexpr size_t SSID_MAX = 32;

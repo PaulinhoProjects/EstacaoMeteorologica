@@ -56,6 +56,18 @@ A página tem duas partes: uma aberta, para qualquer pessoa com o endereço, e u
   - geada;
   - calor de 34 °C ou mais;
   - UV muito alto (só até as 15 h).
+- **Sinais de mudança do tempo** (calculados em `backend/calculos.js`, função `sinais`, com as medidas da estação e o modelo como apoio). Uma estação sozinha não vê a chuva chegando de longe (isso exige radar); os sinais valem para os próximos minutos ou horas:
+
+  | Sinal | Regra | Antecedência |
+  |---|---|---|
+  | Frente de temporal chegando | Temperatura cai 2 °C ou mais em relação à máxima da última hora, com vento de 18 km/h ou mais (pelo menos o dobro da média) ou pressão subindo 0,7 hPa; não vale até 30 min depois de chover. | minutos |
+  | Ar frio e úmido chegando | Queda de 2,5 °C e umidade subindo 8 pontos, sem vento forte. | minutos |
+  | Pressão caindo além do normal | Queda em 3 h pelo menos 1,5 hPa maior que a do mesmo horário nos dias anteriores. A pressão tem uma "maré" diária: cai à tarde e sobe à noite. Com menos de 2 dias de BMP280, só conta uma queda de 3,5 hPa. | horas |
+  | Vento forte agora | Média de 1 min de 35 km/h ou mais nos últimos 10 min. | agora |
+  | Ar saturado | Umidade de 96% ou mais, orvalho a até 1 °C da temperatura e vento fraco: neblina ou garoa. | agora |
+  | Chuva provável (modelo) | Sem sinal da estação, o modelo prevê 70% ou mais nas próximas 3 h. | horas |
+
+  Cada aviso diz se veio da estação, da estação confirmada pelo modelo ou só do modelo. Simulado minuto a minuto sobre os dados de 30/11 a 03/12/2026: a frente de temporal avisou 1 a 3 min antes das chuvas de 02/12 às 11:45, 12:45 e 14:22; não avisou a de 16:17, que começou sem rajada; e houve um aviso em 03/12 às 16:22 sem chuva na estação.
 - **Previsão:** próximas 24 horas, 7 dias, nascer e pôr do sol, UV e rajada prevista.
 
 **Área privada.** Pede login e tem abas:
@@ -65,7 +77,7 @@ A página tem duas partes: uma aberta, para qualquer pessoa com o endereço, e u
 | Visão geral | Tudo da parte aberta e mais: gráficos das últimas 24 h (temperatura, umidade, vento e chuva), chuva acumulada (hoje, 7 e 30 dias, mês, ano e última chuva), extremos do mês e rosa dos ventos de 7 dias. |
 | Histórico | Gráficos de 24 h, 3 dias, 7 dias, 30 dias e 1 ano (temperatura com faixa de mínima e máxima, umidade, vento médio e máximo, chuva e pressão) e tabela por dia com cobertura de dados. |
 | Estação × modelo | Erro médio e viés de temperatura, umidade e vento; chuva medida e prevista; gráficos da estação, do modelo na hora e da previsão feita 24 h antes. |
-| Estação | Diagnóstico lido pelo servidor na rede local, em `estacao_url` (padrão `http://estacao.local`): Wi-Fi e sinal, envio, sensores, relógio, cartão, sistema e ajustes, com alertas. |
+| Estação | Diagnóstico lido pelo servidor na rede local, em `estacao_url` (padrão `http://estacao.local`): Wi-Fi e sinal, envio, sensores (com a temperatura dentro da caixa, do BMP280), relógio, cartão, sistema e ajustes, com alertas. Embaixo, **Funcionamento nos últimos 7 dias** (`/api/admin/disponibilidade`): registros recebidos, minutos perdidos (sem registro: estação desligada ou parada), registros recuperados do cartão (recebidos mais de 5 min depois: servidor ou rede fora, sem perda) e reinícios (tempo ligada voltou ao início), com a lista dos eventos. Por fim, um resumo do pluviômetro e a lista de eventos recolhida. |
 | Servidor | Serviço, banco, computador, previsão, acesso, sessões abertas (com "Encerrar as outras") e as últimas linhas do `servidor.log`. |
 | Dados | Exportação em CSV (até 31 dias) e lista das rotas da API. |
 

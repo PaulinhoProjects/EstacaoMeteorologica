@@ -264,6 +264,15 @@ async function publico(cfg, banco, prev) {
       };
     } catch { /* sem previsao: a pagina mostra so a estacao */ }
   }
+  // Sinais de mudanca do tempo pelas medidas da estacao (e o modelo como apoio).
+  out.sinais = [];
+  if (e && out.estacao) {
+    try {
+      const linhas = banco.leituras(e.id, agora - 4 * 3600, agora + 3600);
+      const porHora = banco.pressaoPorHora(e.id, agora - 8 * 86400, agora + 3600);
+      out.sinais = calc.sinais(linhas, porHora, agora, { ...e, fuso_min: cfg.fuso_min }, out.previsao && out.previsao.horas);
+    } catch (x) { console.error(new Date().toISOString(), 'sinais:', x.message); }
+  }
   return out;
 }
 
@@ -387,6 +396,15 @@ async function admin(req, res, recurso, cfg, banco, prev, acesso, info, papel) {
       d7: id ? banco.resumoEventosChuva(id, agora - 7 * 86400) : null,
       eventos: id ? banco.eventosChuva(id, 60).map(e => ({ utc: iso(e.utc), tipo: nomes[e.tipo], dur_ms: Math.round(e.dur_us / 100) / 10 })) : [],
     });
+  }
+  if (recurso === 'disponibilidade') {
+    const id = (banco.estacoes()[0] || {}).id;
+    if (!id) return enviar(res, 200, null);
+    const agora = Math.floor(Date.now() / 1000), de = agora - 7 * 86400;
+    const d = calc.disponibilidade(banco.linhasDisponibilidade(id, de, agora), de, agora, banco.primeira(id));
+    const isoOu = t => (t == null ? null : iso(t));
+    return enviar(res, 200, { ...d, de: iso(d.de), ate: iso(d.ate), ultimo_registro: isoOu(d.ultimo_registro),
+      eventos: d.eventos.slice(0, 30).map(x => ({ ...x, utc: iso(x.utc), fim: isoOu(x.fim), entregue: isoOu(x.entregue) })) });
   }
   if (recurso === 'estacao') {
     try {

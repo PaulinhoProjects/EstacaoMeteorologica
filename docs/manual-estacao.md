@@ -203,6 +203,7 @@ Se o relógio perder a hora depois de ficar desligado, a bateria CR2032 do DS323
 3. A página abre na **visão pública**, limpa, para quem só quer ver o tempo. Ela mostra:
    - as leituras ao vivo, que atualizam a cada ~5 s;
    - mínimas, máximas e totais do dia;
+   - o quadro **Estação** (firmware 2026.12.03a): envio ao servidor e há quanto tempo foi o último, sinal do Wi-Fi, internet (hora sincronizada pela internet nas últimas 3 h), tempo ligada e cartão;
    - gráficos de 1, 6 e 24 h;
    - o CSV do dia.
 

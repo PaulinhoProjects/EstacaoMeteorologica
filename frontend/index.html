@@ -158,10 +158,18 @@
     </div>
     <div class="alertas" id="est-alertas"></div>
     <div class="grade-3" id="est-cartoes"></div>
+    <div class="bloco">
+      <div class="bloco-cab"><h2>Funcionamento nos últimos 7 dias</h2><span class="nota" id="disp-info"></span></div>
+      <div class="metricas" id="disp-resumo"></div>
+      <div class="cartao" id="disp-eventos"></div>
+    </div>
     <div class="bloco" id="pluv-bloco">
       <div class="bloco-cab"><h2>Pluviômetro</h2><span class="nota" id="pluv-info"></span></div>
-      <div class="grade-3" id="pluv-resumo"></div>
-      <div class="cartao tabela-wrap pluv-tab"><table class="tabela" id="pluv-eventos"></table></div>
+      <div class="cartao" id="pluv-resumo"></div>
+      <details class="cartao detalhes">
+        <summary>Eventos do pluviômetro</summary>
+        <div class="tabela-wrap pluv-tab"><table class="tabela" id="pluv-eventos"></table></div>
+      </details>
     </div>
   </section>
 

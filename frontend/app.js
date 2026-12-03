@@ -383,6 +383,9 @@
     const agora = Date.now() / 1000;
     if (e && agora - seg(e.ultimo_contato) > 900) out.push(['aviso', 'alerta', 'Estação sem enviar dados', `Última leitura ${ha(e.ultimo_contato)}. Os valores podem estar desatualizados.`]);
     if (e && e.chovendo) out.push(['info', 'chuva', 'Chovendo agora', `${nf(e.intensidade_mm_h, 1)} mm/h · ${nf(e.chuva_hoje_mm, 1)} mm hoje.`]);
+    // Sinais de mudança do tempo calculados pelo servidor com as medidas da estação.
+    const FONTE = { 'estação': 'Sinal medido pela estação', 'estação e modelo': 'Sinal da estação, confirmado pelo modelo', modelo: 'Previsão do modelo' };
+    for (const s of pub.sinais || []) out.push([s.nivel, s.icone, s.titulo, `${s.texto} ${FONTE[s.fonte] || ''}.`.trim()]);
     if (p) {
       const prox = (p.horas || []).filter(h => h.t <= agora + 12 * 3600);
       const trov = prox.find(h => h.codigo >= 95);
@@ -653,24 +656,49 @@
       : c.erro ? `Última tentativa sem resposta: ${c.erro}`
       : c.firmware_com_eventos === false ? 'O firmware da estação ainda não envia os eventos (requer 2026.12.01a).'
       : `Guardado pelo servidor a cada ${c.intervalo_s} s${c.ultima_leitura ? ' · lido às ' + hhmm(c.ultima_leitura) : ''}`;
-    const res = (tit, x) => {
-      const rej = (x && x.rejeitados) || 0, val = (x && x.validos) || 0;
-      return cartaoDiag('chuva', tit, rej ? selo('perigo', `${rej} rejeitado${rej > 1 ? 's' : ''}`) : selo('', 'sem rejeitados'),
-        kv('Basculadas válidas', `${val} <span class="nota">${nf(val * 0.25, 2)} mm</span>`) + kv('Pulsos rejeitados', rej) +
-        kv('Contato fechado', x && x.dur_min_us ? `${nf(x.dur_min_us / 1000, 1)} a ${nf(x.dur_max_us / 1000, 1)} ms` : '—'));
-    };
-    $('pluv-resumo').innerHTML = res('Últimas 24 horas', p.h24) + res('Últimos 7 dias', p.d7) +
-      cartaoDiag('alerta', 'Desde que a estação ligou', null, kv('Rejeitados na estação', c.rejeitados_desde_que_ligou ?? '—') +
-        kv('Mínimo aceito', '2 ms de contato fechado') + kv('Eventos guardados', p.eventos.length >= 60 ? 'últimos 60' : p.eventos.length));
+    // Resumo curto: o filtro de 2 ms já foi validado com chuva real (02/12/2026).
+    const d7 = p.d7 || {}, rej = d7.rejeitados || 0, val = d7.validos || 0;
+    const ultRej = p.eventos.find(e => e.tipo !== 'valido');
+    $('pluv-resumo').innerHTML = `<div class="diag-cab"><div class="diag-ic">${ic('chuva')}</div><h3>Últimos 7 dias</h3>${selo('', 'filtro de 2 ms ativo')}</div><div class="hoje-lista">` +
+      kv('Basculadas válidas', `${val} <span class="nota">${nf(val * 0.25, 2)} mm</span>`) +
+      kv('Pulsos elétricos descartados', `${rej}${ultRej ? ` <span class="nota">último ${ha(ultRej.utc)}</span>` : ''}`) +
+      kv('Contato das basculadas', d7.dur_min_us ? `${nf(d7.dur_min_us / 1000, 0)} a ${nf(d7.dur_max_us / 1000, 0)} ms` : '—') + '</div>';
     $('pluv-eventos').innerHTML = p.eventos.length
       ? '<thead><tr><th>Quando</th><th>Evento</th><th>Contato fechado</th></tr></thead><tbody>' +
         p.eventos.map(e => { const t = TIPO_CHUVA[e.tipo] || ['neutro', e.tipo]; return `<tr><td>${dataHora(e.utc)}</td><td>${selo(t[0], t[1])}</td><td>${e.tipo === 'pico' ? '<span class="fraco">curto demais para medir</span>' : nf(e.dur_ms, 1) + ' ms'}</td></tr>`; }).join('') + '</tbody>'
       : '<tbody><tr><td class="fraco">Nenhum evento guardado ainda. Eles aparecem na próxima basculada ou pulso rejeitado.</td></tr></tbody>';
   }
 
+  // Funcionamento: minutos sem registro (perdidos), reinícios e registros que a estação
+  // guardou no cartão enquanto o servidor ou a rede estavam fora (enviados depois, sem perda).
+  function renderDisponibilidade(d) {
+    if (!d) { $('disp-info').textContent = 'Sem dados ainda.'; $('disp-resumo').innerHTML = $('disp-eventos').innerHTML = ''; return; }
+    const met = (r, v, u, s) => `<div class="met"><div class="met-r">${r}</div><div class="met-v">${v}<small> ${u}</small></div><div class="met-s">${s}</div></div>`;
+    const ultimo = d.eventos.find(e => e.tipo === 'reinicio');
+    $('disp-info').textContent = `desde ${dataHora(d.de)}`;
+    $('disp-resumo').innerHTML =
+      met('Registros recebidos', nf(d.cobertura_pct, d.cobertura_pct >= 99.95 ? 0 : 2), '%', `${d.registrados.toLocaleString('pt-BR')} de ${d.esperados.toLocaleString('pt-BR')} minutos`) +
+      met('Dados perdidos', d.perdidos_min, d.perdidos_min === 1 ? 'minuto' : 'minutos', d.perdidos_min ? 'estação desligada ou parada' : 'nenhum minuto faltando') +
+      met('Recuperados do cartão', d.recuperados.toLocaleString('pt-BR'), 'registros', 'guardados enquanto o servidor ou a rede estavam fora') +
+      met('Reinícios', d.reinicios, '', ultimo ? `último ${ha(ultimo.utc)}` : 'nenhum no período');
+    const dur = s => (s < 90 ? `${Math.max(1, Math.round(s))} s` : duracao(s));
+    const linha = (tipo, icone, tit, sub) => `<div class="sessao"><div class="sessao-ic ${tipo}">${ic(icone)}</div><div class="sessao-d"><b>${tit}</b><span class="sessao-s">${sub}</span></div><span></span></div>`;
+    const perd = n => (n ? `${n} ${n === 1 ? 'minuto perdido' : 'minutos perdidos'}` : 'nenhum dado perdido');
+    $('disp-eventos').innerHTML = d.eventos.length ? d.eventos.slice(0, 12).map(e => {
+      if (e.tipo === 'reinicio') return linha(e.perdidos ? 'aviso' : 'ok', 'chip', `Estação reiniciou ${dataHora(e.utc)}`,
+        `ficou ${dur(e.desligada_s)} sem registrar · ${perd(e.perdidos)}`);
+      if (e.tipo === 'recuperado') return linha('ok', 'banco', `Servidor sem receber de ${dataHora(e.utc)} a ${hhmm(e.fim)}`,
+        `${e.registros} registros guardados no cartão e enviados às ${hhmm(e.entregue)} · nenhum dado perdido`);
+      if (e.tipo === 'sem_dados') return linha('perigo', 'alerta', `Sem registros desde ${dataHora(e.utc)}`, `${perd(e.perdidos)} até agora · a estação parou de enviar`);
+      return linha('aviso', 'alerta', `Sem registros de ${dataHora(e.utc)} a ${hhmm(e.fim)}`, perd(e.perdidos));
+    }).join('') : '<div class="vazio">Nenhuma queda, reinício ou atraso no período.</div>';
+  }
+
   async function carregarEstacao() {
-    const [r, lista, pluv] = await Promise.all([api('/api/admin/estacao'), api('/api/estacoes'), api('/api/admin/pluviometro').catch(() => null)]);
+    const [r, lista, pluv, disp] = await Promise.all([api('/api/admin/estacao'), api('/api/estacoes'),
+      api('/api/admin/pluviometro').catch(() => null), api('/api/admin/disponibilidade').catch(() => null)]);
     renderPluviometro(pluv);
+    renderDisponibilidade(disp);
     const meta = lista.find(x => x.id === S.est) || lista[0];
     const d = r.dados, al = [];
     $('est-info').textContent = `Diagnóstico lido pelo servidor em ${r.fonte} · ${hhmm(r.obtido)}`;
@@ -699,7 +727,8 @@
       const ok = (b, t1, t2) => (b ? selo('', t1) : selo('perigo', t2));
       cards.push(cartaoDiag('sensor', 'Sensores', null,
         kv('DHT22 (abrigo)', `${ok(d.dht_ok, 'ok', 'falha')} <span class="nota">${nf(d.dht_temp, 1)} °C · ${nf(d.umidade, 0)}%</span>`) +
-        kv('BMP280 (pressão)', `${d.bmp_ok ? selo('', 'ok') : selo('perigo', bmpTxt)}`) +
+        kv('BMP280 (pressão)', `${d.bmp_ok ? selo('', 'ok') : selo('perigo', bmpTxt)}${d.bmp_ok ? ` <span class="nota">${nf(d.pressao, 1)} hPa</span>` : ''}`) +
+        (fin(d.bmp_temp) && d.bmp_ok ? kv('Dentro da caixa', `${nf(d.bmp_temp, 1)} °C <span class="nota">sensor do BMP280</span>`) : '') +
         kv('Anemômetro', `${nf(d.vento_kmh, 1)} km/h`) +
         kv('Biruta', `${fin(d.direcao) ? d.direcao + '° ' + (dirDe(d.direcao) || '') : '—'} <span class="nota">ADC ${d.bir_adc ?? '—'}</span>`) +
         kv('Pluviômetro', `${nf(d.chuva_mm, 2)} mm <span class="nota">${d.chuva_pulsos ?? 0} desde que ligou</span>`) +

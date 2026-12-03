@@ -138,6 +138,16 @@ function abrir(arquivo) {
     primeira(estacao) {
       return db.prepare('SELECT MIN(utc) AS t FROM leituras WHERE estacao = ?').get(estacao).t;
     },
+    // Para a disponibilidade: hora do registro, tempo ligada e quando o servidor recebeu.
+    linhasDisponibilidade(estacao, de, ate) {
+      return db.prepare('SELECT utc, uptime_s, recebido FROM leituras WHERE estacao = ? AND utc > ? AND utc <= ? ORDER BY utc').all(estacao, de, ate);
+    },
+    // Pressao media do BMP280 por hora cheia (so medida; a estimada fica de fora).
+    pressaoPorHora(estacao, de, ate) {
+      return db.prepare(`SELECT (utc - 1) / 3600 * 3600 AS hora, AVG(bmp_pressao_hpa) AS p, COUNT(*) AS n FROM leituras
+        WHERE estacao = ? AND utc > ? AND utc <= ? AND bmp_pressao_hpa IS NOT NULL AND (COALESCE(estado, 0) & 64) = 0
+        GROUP BY hora ORDER BY hora`).all(estacao, de, ate);
+    },
     vento(estacao, de, ate) {
       return db.prepare('SELECT biruta_graus AS g, vento_kmh AS v FROM leituras WHERE estacao = ? AND utc > ? AND utc <= ?').all(estacao, de, ate);
     },

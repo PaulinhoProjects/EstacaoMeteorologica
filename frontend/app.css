@@ -484,3 +484,14 @@ svg.wx .nevoa { stroke: #94a3b8; stroke-width: 2.2; }
 
 /* Usuario "so leitura": sem sessoes nem registro do servidor */
 body.leitura .so-admin { display: none; }
+
+/* Aba Estacao: eventos de funcionamento e detalhes recolhidos */
+.detalhes { margin-top: 12px; padding: 0; }
+.detalhes > summary { cursor: pointer; padding: 14px 18px; font-weight: 600; color: var(--texto-2); list-style-position: inside; }
+.detalhes[open] > summary { border-bottom: 1px solid var(--linha); }
+.detalhes .pluv-tab { border: 0; box-shadow: none; }
+#disp-resumo { margin-bottom: 12px; }
+#disp-eventos .sessao-ic.ok { color: var(--ok); }
+#disp-eventos .sessao-ic.aviso { color: var(--aviso); }
+#disp-eventos .sessao-ic.perigo { color: var(--perigo); }
+#disp-eventos .sessao-s { white-space: normal; }

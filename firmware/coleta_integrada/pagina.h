@@ -47,7 +47,7 @@ h2{font-size:1.05rem;margin:26px 2px 10px}
 .l span{color:var(--mut)}.l b{font-weight:600;text-align:right}
 .bar{height:7px;border-radius:9px;background:var(--bd);margin-top:10px;overflow:hidden}.bar i{display:block;height:100%;background:var(--umi);width:0}
 .ve{display:flex;gap:14px;align-items:center}.rosa{width:92px;height:92px;flex-shrink:0}
-.s2{grid-column:span 2}
+.s2{grid-column:span 2}.tec .st{gap:4px;margin-top:8px}.tec .si{padding:4px 9px}
 .fx{display:inline-flex;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:3px}
 .fx button{font:inherit;font-size:.84rem;border:0;background:none;color:var(--mut);padding:5px 13px;border-radius:7px;cursor:pointer}.fx button.on{background:var(--ac);color:#fff}
 .hd{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin:26px 2px 10px}.hd h2{margin:0}
@@ -78,7 +78,7 @@ button.p.o{background:none;color:var(--ac)}button.p.a{background:#e8590c;border-
 footer{margin-top:26px;text-align:center;font-size:.75rem;color:var(--mut)}
 [hidden]{display:none!important}
 @media(max-width:820px){.g3{grid-template-columns:1fr 1fr}.g2{grid-template-columns:1fr}}
-@media(max-width:540px){.hero{grid-template-columns:1fr;padding:16px}.g3{gap:10px}.c{padding:13px}.v{font-size:1.55rem}.s2,.wide{grid-column:1/-1}.pill #atual{display:none}.pill{padding:10px}}
+@media(max-width:540px){.hero{grid-template-columns:1fr;padding:16px}.g3{gap:10px}.c{padding:13px}.v{font-size:1.55rem}.s2,.wide,.vw,.cpr,.tec{grid-column:1/-1}.pill #atual{display:none}.pill{padding:10px}}
 </style>
 </head>
 <body>
@@ -102,13 +102,14 @@ footer{margin-top:26px;text-align:center;font-size:.75rem;color:var(--mut)}
   <div class="l n"><span>Mín. / máx. hoje</span><b id="tmm">--</b></div></div>
  <div class="c"><div class="th">Umidade</div><div class="v n"><span id="umi">--</span><small>%</small></div><div class="bar"><i id="umib"></i></div>
   <div class="l n"><span>Mín. / máx. hoje</span><b id="umm">--</b></div></div>
- <div class="c"><div class="th" id="ptit">Pressão</div><div class="v n"><span id="pres">--</span><small>hPa</small></div>
+ <div class="c cpr"><div class="th" id="ptit">Pressão</div><div class="v n"><span id="pres">--</span><small>hPa</small></div>
   <div class="l n"><span>Mín. / máx. hoje</span><b id="pmm">--</b><span id="plb">No local</span><b id="ploc">--</b></div></div>
- <div class="c s2"><div class="th">Vento</div><div class="ve"><svg class="rosa" viewBox="0 0 100 100" id="rosa"></svg>
+ <div class="c vw"><div class="th">Vento</div><div class="ve"><svg class="rosa" viewBox="0 0 100 100" id="rosa"></svg>
   <div style="flex:1;min-width:0"><div class="v n" style="margin-top:0"><span id="vel">--</span><small>km/h</small></div>
   <div class="l n"><span>Vem de</span><b id="dir">—</b><span>Máx. (média 1 min) na última hora</span><b id="vmax">--</b></div></div></div></div>
  <div class="c wide"><div class="th">Chuva</div><div class="v n"><span id="chd">--</span><small>mm hoje</small></div>
   <div class="l n"><span>Últimos 10 min</span><b id="ch10">--</b><span>Última hora</span><b id="chh">--</b><span>Últimas 24 h</span><b id="ch24">--</b></div></div>
+ <div class="c tec"><div class="th">Estação</div><div class="st" id="tec"></div></div>
 </section>
 
 <div class="hd"><h2>Histórico</h2><div class="bt"><div class="fx" id="fx"><button data-h="1">1 h</button><button data-h="6" class="on">6 h</button><button data-h="24">24 h</button></div><a class="b" href="/csv">CSV do dia</a></div></div>
@@ -247,8 +248,18 @@ function render(){
  $('chd').textContent=nf(chH,2);$('chh').textContent=nf(soma(hora)+pend,2)+' mm';$('ch10').textContent=nf(c10,2)+' mm · '+nf(c10*6,1)+' mm/h';$('ch24').textContent=nf(soma(dia)+pend,2)+' mm';
  $('rod').textContent='Valores medidos por esta estação'+(alt?'; pressão ao nível do mar calculada pela altitude informada':'')+'. Horários no fuso deste aparelho.';
  G[2].n=alt?'Pressão ao nível do mar':'Pressão no local';$('n-p').textContent=G[2].n;
+ tecnico();
  if(!$('cfg').hidden&&!$('area').hidden)config();graficos();
 }
+// Quadro "Estação": envio ao servidor, Wi-Fi, internet (hora sincronizada), tempo ligada e cartão.
+function tecnico(){if(!d){$('tec').innerHTML=it(0,'Sem conexão com a estação');return}
+ const ag=s=>s<60?Math.max(0,Math.round(s))+' s':tempo(s),ep=d.epoch||Date.now()/1e3;
+ const E={em_dia:[1,'Servidor em dia'],enviando:[2,'Enviando pendentes'],sem_wifi:[2,'Envio aguardando Wi-Fi'],sem_config:[2,'Servidor não configurado'],sem_cartao:[0,'Envio parado: cartão'],erro:[0,'Servidor sem resposta']}[d.envio]||[2,'Envio: —'];
+ const q=d.wifi_rssi>=-55?'ótimo':d.wifi_rssi>=-67?'bom':d.wifi_rssi>=-75?'razoável':'fraco',hNtp=d.ntp?ep-d.ntp:null;
+ $('tec').innerHTML=it(E[0],E[1]+(d.envio_ok?' · há '+ag(ep-d.envio_ok):''))+
+  it(d.wifi_ok?(d.wifi_rssi>=-75?1:2):0,d.wifi_ok?'Wi-Fi '+q+' · '+d.wifi_rssi+' dBm':'Wi-Fi desconectado')+
+  it(hNtp!=null&&hNtp<3*3600?1:2,hNtp==null?'Internet: sem hora ainda':hNtp<3*3600?'Internet ok · hora há '+ag(hNtp):'Internet sem resposta há '+ag(hNtp))+
+  it(1,'Ligada há '+tempo(d.uptime_s))+it(d.sd_ok?1:0,d.sd_ok?'Cartão ok · '+d.registros+' registros':'Cartão com falha')}
 function rosa(g){const bd=css('--bd'),mu=css('--mut'),ac=css('--vento');
  let s='<circle cx="50" cy="50" r="44" fill="none" stroke="'+bd+'" stroke-width="2"/>';
  [['N',0],['L',90],['S',180],['O',270]].forEach(([t,a])=>{const r=a*Math.PI/180;s+='<text x="'+(50+Math.sin(r)*32)+'" y="'+(54-Math.cos(r)*32)+'" text-anchor="middle" font-size="11" font-weight="700" fill="'+(t=='N'?'#e03131':mu)+'">'+t+'</text>'});
@@ -313,7 +324,7 @@ function config(){if(!d)return;
   (d.senha_padrao?it(2,'Senha ainda é a de fábrica: troque em Manutenção › Acesso'):'');
  const g=d.dir_tabela;
  $('par1').innerHTML=par([['#Ar (abrigo, DHT22)'],['Temperatura',nf(d.dht_temp,1)+' °C'],['Umidade',nf(d.umidade,1)+' %'],
-  ['#Pressão (BMP280, dentro da caixa)'],['Lida pelo sensor',nf(d.pressao,1)+' hPa'],['Estimada (temp. do abrigo)',d.pressao_est==null?'—':nf(d.pressao_est,1)+' hPa · paliativo'],['Ajuste do sensor',(d.pressao_ajuste>0?'+':'')+nf(d.pressao_ajuste,1)+' hPa'],
+  ['#Pressão (BMP280, dentro da caixa)'],['Lida pelo sensor',nf(d.pressao,1)+' hPa'],...(d.pressao_est==null?[]:[['Estimada (temp. do abrigo)',nf(d.pressao_est,1)+' hPa · paliativo']]),['Ajuste do sensor',(d.pressao_ajuste>0?'+':'')+nf(d.pressao_ajuste,1)+' hPa'],
   ['No local, ajustada',nf(ajP(d.pressao),1)+' hPa'],['Altitude informada',d.altitude?nf(d.altitude,0)+' m':'não informada'],['Ao nível do mar (calc.)',d.altitude?nf(pAj(d.pressao),1)+' hPa':'—'],
   ['Interior da caixa',nf(d.bmp_temp,1)+' °C'],['Barramento I²C',d.i2c==null?'—':(d.i2c||'nenhum endereço')+(d.bmp_tent?' · '+d.bmp_tent+' tentativas':'')],
   ['BMP280: estado',d.bmp_estado==null?'—':d.bmp_estado+' · modo 0x'+(d.bmp_ctrl|0).toString(16).padStart(2,'0')+(d.bmp_reconf?' · '+d.bmp_reconf+' reconfigurações':'')],

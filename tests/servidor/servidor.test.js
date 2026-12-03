@@ -392,3 +392,54 @@ test('estação por nome: guarda o IP e procura de novo se ela mudar de endereç
     assert.equal(buscas, 2);                   // procurou o nome de novo na mesma leitura
   } finally { est.close(); }
 });
+
+test('disponibilidade: perdidos, reinício e registros recuperados do cartão', () => {
+  const t0 = 1796000000, l = [];
+  let up = 600;
+  for (let i = 0; i < 120; i++) {
+    const utc = t0 + i * 60;
+    if (i >= 40 && i < 45) continue;                       // 5 min sem registro: estação desligada
+    if (i === 45) up = 30;                                  // voltou: reiniciou
+    l.push({ utc, uptime_s: up, recebido: i >= 80 && i < 100 ? t0 + 110 * 60 : utc + 5 });  // 80-99: servidor fora
+    up += 60;
+  }
+  const d = calc.disponibilidade(l, t0 - 60, t0 + 119 * 60 + 30, t0);
+  assert.equal(d.registrados, 115);
+  assert.equal(d.perdidos_min, 5);
+  assert.equal(d.reinicios, 1);
+  assert.equal(d.recuperados, 20);
+  const tipos = d.eventos.map(e => e.tipo);
+  assert.deepEqual(tipos, ['recuperado', 'reinicio']);
+  assert.equal(d.eventos[1].perdidos, 5);
+  assert.equal(d.eventos[0].registros, 20);
+  assert.ok(d.cobertura_pct > 95 && d.cobertura_pct < 97);
+  // parada agora: conta como sem dados
+  const p = calc.disponibilidade(l, t0 - 60, t0 + 140 * 60, t0);
+  assert.equal(p.eventos[0].tipo, 'sem_dados');
+});
+
+test('sinais: frente de temporal, pressão além do normal e nada em tempo calmo', () => {
+  const t0 = 1796000000;
+  const base = (i, extra = {}) => ({ utc: t0 + i * 60, dht_temp_c: 30, dht_umid_pct: 55, vento_kmh: 6, chuva_mm: 0, bmp_pressao_hpa: 920, estado: 0, ...extra });
+  const calmo = Array.from({ length: 240 }, (_, i) => base(i));
+  assert.deepEqual(calc.sinais(calmo, [], t0 + 239 * 60, {}, []), []);
+  // frente: últimos 3 min com 2,5 °C a menos e vento de 25 km/h
+  const frente = calmo.map((l, i) => (i >= 237 ? { ...l, dht_temp_c: 27.5, vento_kmh: 25, dht_umid_pct: 66 } : l));
+  const s = calc.sinais(frente, [], t0 + 239 * 60, {}, [{ t: t0 + 240 * 60, prob_chuva_pct: 80 }]);
+  assert.equal(s[0].titulo, 'Frente de temporal chegando');
+  assert.match(s[0].texto, /2,5 °C/);
+  assert.match(s[0].texto, /modelo também prevê chuva \(80%/);
+  // depois de chover: o esfriamento não vira aviso
+  const depois = frente.map((l, i) => (i === 220 ? { ...l, chuva_mm: 0.25 } : l));
+  assert.equal(calc.sinais(depois, [], t0 + 239 * 60, {}, []).some(x => x.icone === 'raio'), false);
+  // pressão: queda de 2 hPa em 3 h quando o normal do horário é +0,5
+  const queda = calmo.map((l, i) => ({ ...l, bmp_pressao_hpa: 920 - Math.max(0, i - 59) * (2 / 180) }));
+  const hora = Math.floor((t0 + 239 * 60 - 1) / 3600) * 3600, ph = [];
+  for (let k = 1; k <= 3; k++) ph.push({ hora: hora - k * 86400, p: 915.5, n: 60 }, { hora: hora - k * 86400 - 10800, p: 915, n: 60 });
+  const sp = calc.sinais(queda, ph, t0 + 239 * 60, {}, []);
+  assert.equal(sp[0].titulo, 'Pressão caindo além do normal');
+  assert.match(sp[0].texto, /-2,0 hPa em 3 h.*\+0,5 hPa/);
+  // a mesma queda é normal se a "maré" do horário também cai 2 hPa
+  const phMare = ph.map(h => ({ ...h, p: h.p === 915.5 ? 913 : 915 }));
+  assert.deepEqual(calc.sinais(queda, phMare, t0 + 239 * 60, {}, []), []);
+});
