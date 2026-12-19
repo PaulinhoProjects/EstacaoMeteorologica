@@ -9,7 +9,7 @@ const path = require('node:path');
 const b64u = b => Buffer.from(b).toString('base64url');
 const deB64u = s => Buffer.from(String(s || ''), 'base64url');
 const MAX_INSCRICOES = 50;
-const PREFS_PADRAO = { avisos: true, inmet: true, chuva: true, estacao: true };
+const PREFS_PADRAO = { avisos: true, inmet: true, resumo: true, chuva: true, estacao: true };
 
 // Servicos de envio dos navegadores (Chrome/Android, Firefox, Safari/iPhone, Edge/Windows).
 // O servidor so faz POST para estes enderecos.

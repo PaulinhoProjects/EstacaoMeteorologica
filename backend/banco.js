@@ -67,7 +67,7 @@ function abrir(arquivo) {
       alvo INTEGER NOT NULL, obtida INTEGER NOT NULL, chuva_mm REAL NOT NULL, modelos INTEGER NOT NULL,
       PRIMARY KEY (alvo, obtida)
     ) WITHOUT ROWID;
-    -- Avisos do INMET que ja viraram notificacao (para o reinicio nao repetir).
+    -- Avisos do INMET e resumos do dia que ja viraram notificacao (para o reinicio nao repetir).
     CREATE TABLE IF NOT EXISTS inmet_avisados (chave TEXT PRIMARY KEY, quando INTEGER NOT NULL) WITHOUT ROWID;
     -- Aparelhos inscritos para notificacoes (backend/push.js). endpoint e as chaves vem do navegador.
     CREATE TABLE IF NOT EXISTS push_inscricoes (

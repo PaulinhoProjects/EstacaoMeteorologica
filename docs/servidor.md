@@ -303,6 +303,16 @@ A mediana subestima chuva forte. Por isso, quando o europeu prevê 10 mm ou mais
 
 As consultas ao Open-Meteo são repetidas até 4 vezes se a conexão falhar (`backend/rede.js`), e a página usa a última previsão guardada enquanto a nova não chega.
 
+## Resumos do dia
+
+`backend/resumo.js` envia três notificações por dia, sozinho, aos aparelhos com a opção "Resumo do clima" ligada:
+
+- **07:00**: faixa de temperatura do dia, chuva, trovoada, rajada a partir de 40 km/h e UV a partir de 8.
+- **12:00**: temperatura medida, chuva até agora, máxima prevista à tarde e chance de chuva no resto do dia.
+- **18:00**: mínima, máxima e chuva medidas, chance de chuva à noite e previsão de amanhã.
+
+Avisos do INMET em vigor entram no fim do texto. Se o servidor estiver desligado na hora, o resumo sai quando ele voltar, até 90 minutos depois. Para mudar os horários, no `config.json`: `"resumos": ["06:30", "12:00", "19:00"]`; para desligar para todos, `"resumos": false`.
+
 ## Envio ao Weathercloud
 
 O servidor pode publicar as medidas em [weathercloud.net](https://weathercloud.net) a cada 10 minutos. No PC servidor, na pasta do projeto, rode `node backend\configurar-weathercloud.js`, cole o ID e a Key do dispositivo e reinicie o servidor. Para parar: `node backend\configurar-weathercloud.js --desligar` e reinicie.
@@ -341,4 +351,5 @@ node --test D:\EstacaoMeteorologica\tests\servidor\backup.test.js
 node --test D:\EstacaoMeteorologica\tests\servidor\push.test.js
 node --test D:\EstacaoMeteorologica\tests\servidor\weathercloud.test.js
 node --test D:\EstacaoMeteorologica\tests\servidor\avisos.test.js
+node --test D:\EstacaoMeteorologica\tests\servidor\resumo.test.js
 ```

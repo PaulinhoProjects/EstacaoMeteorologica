@@ -21,6 +21,7 @@ const weathercloud = require('./weathercloud');
 const wunderground = require('./wunderground');
 const inmet = require('./inmet');
 const conjunto = require('./conjunto');
+const resumos = require('./resumo');
 
 const RAIZ = path.join(__dirname, '..');
 const PAGINAS = path.join(RAIZ, 'frontend');
@@ -50,6 +51,7 @@ function lerConfig() {
     previsao_modelo: arq.previsao_modelo || '',
     inmet: arq.inmet !== false,          // avisos oficiais que cobrem o local
     conjunto: arq.conjunto !== false,    // chuva combinada de varios modelos
+    resumos: arq.resumos,                // horarios dos 3 resumos do dia; false desliga
     // Area privada (backend/definir-senha.js) e pagina da propria estacao na rede local,
     // consultada pelo servidor para o diagnostico (a estacao nao fica exposta na internet).
     admin_usuario: arq.admin_usuario || '',
@@ -522,7 +524,9 @@ function iniciar(cfg = lerConfig(), info = {}) {
         sub: cfg.push_contato || 'https://tempo.streamingpc.site', enderecoValido: cfg.push_endereco_valido,
         usuarioExiste: nome => listaUsuarios(cfg).some(x => x.usuario.toLowerCase() === String(nome).toLowerCase()),
         log: (...a) => console.log(new Date().toISOString(), ...a) });
-      const verificar = () => publico(cfg, banco, prev, info).then(p => push.monitor(p)).catch(x => console.error(new Date().toISOString(), 'push:', x.message));
+      const resumir = cfg.resumos === false ? null : resumos.criar({ horarios: cfg.resumos, enviarTodos: push.enviarTodos,
+        memoria: { visto: c => banco.inmetAvisado(c), marcar: (c, t) => banco.marcarInmet(c, t) }, log: x => console.error(new Date().toISOString(), x) });
+      const verificar = () => publico(cfg, banco, prev, info).then(async p => { await push.monitor(p); if (resumir) await resumir(p); }).catch(x => console.error(new Date().toISOString(), 'push:', x.message));
       if (cfg.push_monitor !== false) {
         verificar();
         relogioPush = setInterval(verificar, 60 * 1000);

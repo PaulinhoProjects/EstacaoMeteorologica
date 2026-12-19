@@ -1004,7 +1004,7 @@
   const ehIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const b64Bytes = s => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
-  const prefsNT = () => ({ avisos: $('nt-avisos').checked, inmet: $('nt-inmet').checked, chuva: $('nt-chuva').checked, estacao: $('nt-estacao').checked });
+  const prefsNT = () => ({ avisos: $('nt-avisos').checked, inmet: $('nt-inmet').checked, resumo: $('nt-resumo').checked, chuva: $('nt-chuva').checked, estacao: $('nt-estacao').checked });
   function estadoNT(txt, { dica = '', ativo = false, podeAtivar = true, opcoes = true } = {}) {
     $('nt-estado').textContent = txt;
     $('nt-dica').innerHTML = dica; $('nt-dica').hidden = !dica;
@@ -1045,7 +1045,7 @@
       if (NT.insc) {
         let r = await postar('/api/push/estado', { endpoint: NT.insc.endpoint });
         if (!r.inscrito) r = await postar('/api/push/inscrever', { inscricao: NT.insc.toJSON(), prefs: prefsNT(), agente: navigator.userAgent });
-        $('nt-avisos').checked = r.prefs.avisos; $('nt-inmet').checked = r.prefs.inmet; $('nt-chuva').checked = r.prefs.chuva; $('nt-estacao').checked = r.prefs.estacao;
+        $('nt-avisos').checked = r.prefs.avisos; $('nt-inmet').checked = r.prefs.inmet; $('nt-resumo').checked = r.prefs.resumo !== false; $('nt-chuva').checked = r.prefs.chuva; $('nt-estacao').checked = r.prefs.estacao;
         return estadoNT('Ativas neste aparelho.', { ativo: true });
       }
       if (Notification.permission === 'denied') {
@@ -1085,7 +1085,7 @@
     try { await postar('/api/push/teste', { endpoint: NT.insc.endpoint }); b.textContent = 'Enviado'; } catch (e) { erroNT(e); b.textContent = 'Enviar teste'; }
     setTimeout(() => { b.disabled = false; b.textContent = 'Enviar teste'; }, 4000);
   };
-  ['nt-avisos', 'nt-inmet', 'nt-chuva', 'nt-estacao'].forEach(id => ($(id).onchange = async () => {
+  ['nt-avisos', 'nt-inmet', 'nt-resumo', 'nt-chuva', 'nt-estacao'].forEach(id => ($(id).onchange = async () => {
     if (!NT.insc) return;
     erroNT(null);
     try { await postar('/api/push/inscrever', { inscricao: NT.insc.toJSON(), prefs: prefsNT(), agente: navigator.userAgent }); } catch (e) { erroNT(e); }
