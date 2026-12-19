@@ -280,6 +280,12 @@ Para tirar pulsos de chuva comprovadamente falsos de minutos específicos, sem a
 
 Os horários são os do registro em UTC, como aparecem no CSV. Antes de gravar, o script faz uma cópia do banco em `backend/dados/estacao-antes-correcao-chuva-<data>.db`. Depois, zera `chuva_pulsos` e `chuva_mm` desses minutos e anota o valor antigo, o motivo e a hora na tabela `correcoes`. O contador bruto `chuva_pulsos_desde_boot` continua como veio da estação. O reenvio do cartão não desfaz a correção, porque o servidor ignora os minutos que já existem. Se o banco for reconstruído do zero a partir do cartão, rode a correção de novo.
 
+## Envio ao Weathercloud
+
+O servidor pode publicar as medidas em [weathercloud.net](https://weathercloud.net) a cada 10 minutos. No PC servidor, na pasta do projeto, rode `node backend\configurar-weathercloud.js`, cole o ID e a Key do dispositivo e reinicie o servidor. Para parar: `node backend\configurar-weathercloud.js --desligar` e reinicie.
+
+Vão temperatura, umidade, ponto de orvalho, pressão ao nível do mar, vento (atual, média e máximo de 10 min), direção, chuva de hoje e intensidade. O máximo de vento é a maior média de 1 minuto, porque a estação não mede rajada. Pressão estimada e medidas com mais de 5 minutos não são enviadas, e os minutos perdidos não são reenviados. As coordenadas não são enviadas: o local no mapa é o cadastrado no site. O cartão **Weathercloud** na aba Servidor mostra o último envio e a falha, se houver. O ID e a Key ficam só no `config.json` (fora do git).
+
 ## App no celular e notificações
 
 O site pode ser instalado como app (PWA), sem loja. Use sempre o endereço **https** (https://tempo.streamingpc.site): pelo IP da rede local (http) o navegador não instala nem permite notificações.
@@ -303,4 +309,6 @@ A primeira verificação depois de ligar o servidor só registra o estado, entã
 ```powershell
 node --test D:\EstacaoMeteorologica\tests\servidor\servidor.test.js
 node --test D:\EstacaoMeteorologica\tests\servidor\backup.test.js
+node --test D:\EstacaoMeteorologica\tests\servidor\push.test.js
+node --test D:\EstacaoMeteorologica\tests\servidor\weathercloud.test.js
 ```
