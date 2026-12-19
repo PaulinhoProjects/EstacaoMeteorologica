@@ -41,30 +41,37 @@ function montarDados(atual, ultimos10) {
   return p;
 }
 
+const SERVICO = {
+  nome: 'weathercloud', titulo: 'Weathercloud', url: URL_PADRAO, intervalo_s: INTERVALO_S, aceito: '200', erros: ERROS,
+  parametros: (r, o) => ({ wid: o.id, key: o.chave, ver: '1', ...montarDados(r.atual, r.ultimos10) }),
+};
+
+// Ciclo de envio, usado tambem por wunderground.js (o.servico).
 // o: { id, chave, obter() -> { atual, ultimos10 } | null, url, buscar, log }
 function criar(o) {
+  const sv = o.servico || SERVICO;
   const buscar = o.buscar || fetch, log = o.log || (() => {});
   const estado = { ultimo_envio: null, ultima_tentativa: null, erro: null, enviados: 0 };
   let emCurso = false;
   async function verificar(agora = Math.floor(Date.now() / 1000)) {
-    if (emCurso || (estado.ultima_tentativa && agora - estado.ultima_tentativa < INTERVALO_S)) return false;
+    if (emCurso || (estado.ultima_tentativa && agora - estado.ultima_tentativa < sv.intervalo_s)) return false;
     const r = o.obter(agora);
     if (!r || !r.atual || agora - r.atual.utc > ATRASO_MAX_S) { estado.erro = 'sem medida recente da estação'; return false; }
     emCurso = true;
     estado.ultima_tentativa = agora;
     const antes = estado.erro;
     try {
-      const q = new URLSearchParams({ wid: o.id, key: o.chave, ver: '1', ...montarDados(r.atual, r.ultimos10) });
-      const resp = await buscar(`${o.url || URL_PADRAO}?${q}`, { signal: AbortSignal.timeout(20000) });
+      const q = new URLSearchParams(sv.parametros(r, o));
+      const resp = await buscar(`${o.url || sv.url}?${q}`, { signal: AbortSignal.timeout(20000) });
       const codigo = resp.ok ? (await resp.text()).trim().slice(0, 40) : String(resp.status);
-      if (codigo !== '200') throw Object.assign(new Error(ERROS[codigo] || `resposta inesperada (${codigo})`), { conhecido: true });
-      if (!estado.enviados || antes) log('weathercloud: envio aceito');
+      if (codigo !== sv.aceito) throw Object.assign(new Error(sv.erros[codigo] || `resposta inesperada (${codigo})`), { conhecido: true });
+      if (!estado.enviados || antes) log(sv.nome + ': envio aceito');
       Object.assign(estado, { ultimo_envio: agora, erro: null, enviados: estado.enviados + 1 });
       return true;
     } catch (e) {
       // Nunca registra a URL nem a mensagem bruta: elas poderiam conter a chave.
-      estado.erro = e.conhecido ? e.message : 'sem resposta do Weathercloud';
-      if (estado.erro !== antes) log('weathercloud: ' + estado.erro);
+      estado.erro = e.conhecido ? e.message : 'sem resposta do ' + sv.titulo;
+      if (estado.erro !== antes) log(sv.nome + ': ' + estado.erro);
       return false;
     } finally { emCurso = false; }
   }

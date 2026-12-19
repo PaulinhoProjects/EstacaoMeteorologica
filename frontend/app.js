@@ -799,9 +799,10 @@
       cartaoDiag('nuvem', 'Previsão', p && !p.erro ? (p.desatualizada ? selo('aviso', 'Atrasada') : selo('', 'Em dia')) : selo('neutro', 'Desativada'),
         p && !p.erro ? kv('Fonte', esc(p.fonte)) + kv('Última consulta', `${dataHora(p.obtida)} <span class="nota">(${ha(p.obtida)})</span>`) +
           kv('Modelo', esc(p.modelo)) + (p.latitude != null ? kv('Coordenadas', `${nf(p.latitude, 4)}, ${nf(p.longitude, 4)}`) : '') + kv('Atualização', 'a cada 30 min') : kv('Situação', 'sem coordenadas ou sem resposta')),
-      s.weathercloud ? cartaoDiag('nuvem', 'Weathercloud', s.weathercloud.erro ? selo('aviso', 'Com falha') : s.weathercloud.ultimo_envio ? selo('', 'Enviando') : selo('neutro', 'Aguardando'),
-        kv('Último envio aceito', s.weathercloud.ultimo_envio ? `${dataHora(s.weathercloud.ultimo_envio)} <span class="nota">(${ha(s.weathercloud.ultimo_envio)})</span>` : 'nenhum ainda') +
-        kv('Envios desde que ligou', s.weathercloud.enviados) + kv('Intervalo', '10 min') + (s.weathercloud.erro ? kv('Situação', esc(s.weathercloud.erro)) : '')) : '',
+      ...[['Weathercloud', s.weathercloud, 10], ['Weather Underground', s.wunderground, 5]].filter(x => x[1]).map(([nome, w, min]) =>
+        cartaoDiag('nuvem', nome, w.erro ? selo('aviso', 'Com falha') : w.ultimo_envio ? selo('', 'Enviando') : selo('neutro', 'Aguardando'),
+          kv('Último envio aceito', w.ultimo_envio ? `${dataHora(w.ultimo_envio)} <span class="nota">(${ha(w.ultimo_envio)})</span>` : 'nenhum ainda') +
+          kv('Envios desde que ligou', w.enviados) + kv('Intervalo', `${min} min`) + (w.erro ? kv('Situação', esc(w.erro)) : ''))),
       cartaoDiag('cadeado', 'Acesso', s.acesso.https ? selo('', 'https') : selo('aviso', 'rede local (http)'),
         kv('Seu endereço', `<code>${esc(s.acesso.ip)}</code>`) + kv('Chave para outros sistemas', s.acesso.token_leitura ? 'configurada' : 'não configurada') +
         kv('Estação na rede', `<code>${esc(s.estacao_url)}</code>`) + kv('Sessão', 'cookie seguro, sem acesso por scripts') +

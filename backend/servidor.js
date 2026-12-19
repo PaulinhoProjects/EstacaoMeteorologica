@@ -18,6 +18,7 @@ const calc = require('./calculos');
 const previsao = require('./previsao');
 const { criarPush } = require('./push');
 const weathercloud = require('./weathercloud');
+const wunderground = require('./wunderground');
 
 const RAIZ = path.join(__dirname, '..');
 const PAGINAS = path.join(RAIZ, 'frontend');
@@ -55,6 +56,7 @@ function lerConfig() {
     push: arq.push !== false,
     // { id, chave } do dispositivo no weathercloud.net (backend/configurar-weathercloud.js). Ausente: nao envia.
     weathercloud: arq.weathercloud || null,
+    wunderground: arq.wunderground || null,  // { id, chave } da PWS (backend/configurar-wunderground.js)
     push_contato: arq.push_contato || 'https://tempo.streamingpc.site',
     estacao_url: String(process.env.ESTACAO_URL || arq.estacao_url || 'http://estacao.local').replace(/\/+$/, ''),
   };
@@ -364,6 +366,7 @@ async function coletarPluviometro(cfg, banco, estado) {
 // sessoes (IPs dos aparelhos) nem coordenadas do local.
 const SO_ADMIN = new Set(['log', 'sessoes']);
 
+const estadoNuvem = n => (n ? { ...n, ultimo_envio: n.ultimo_envio && iso(n.ultimo_envio), ultima_tentativa: n.ultima_tentativa && iso(n.ultima_tentativa) } : null);
 async function admin(req, res, recurso, cfg, banco, prev, acesso, info, papel) {
   if (papel !== 'admin' && SO_ADMIN.has(recurso)) return erro(res, 403, 'Disponível só para o administrador.');
   if (recurso === 'servidor') {
@@ -384,7 +387,7 @@ async function admin(req, res, recurso, cfg, banco, prev, acesso, info, papel) {
       processo: { memoria_rss: mem.rss, heap: mem.heapUsed },
       banco: { arquivo: path.basename(cfg.banco), bytes: arquivos.reduce((s, f) => s + fs.statSync(f).size, 0), ...c,
         primeira_leitura: c.primeira_leitura && iso(c.primeira_leitura), ultima_previsao: c.ultima_previsao && iso(c.ultima_previsao) },
-      weathercloud: info.weathercloud ? { ...info.weathercloud, ultimo_envio: info.weathercloud.ultimo_envio && iso(info.weathercloud.ultimo_envio), ultima_tentativa: info.weathercloud.ultima_tentativa && iso(info.weathercloud.ultima_tentativa) } : null,
+      weathercloud: estadoNuvem(info.weathercloud), wunderground: estadoNuvem(info.wunderground),
       previsao: p, estacao_url: cfg.estacao_url,
       acesso: { https: acesso.viaHttps(req), ip: acesso.ipCliente(req), token_leitura: !!cfg.token_leitura },
       log: adm && !!info.log, papel,
@@ -505,21 +508,23 @@ function iniciar(cfg = lerConfig(), info = {}) {
       }
     } catch (x) { console.error(new Date().toISOString(), 'push desativado:', x.message); push = null; }
   }
-  // Envio ao Weathercloud: confere a cada minuto e envia no maximo a cada 10.
-  let nuvem = null, relogioNuvem = null;
-  if (weathercloud.credenciaisValidas(cfg.weathercloud)) {
-    nuvem = weathercloud.criar({ ...cfg.weathercloud, url: cfg.weathercloud_url, log: (...a) => console.log(new Date().toISOString(), ...a),
-      obter: agora => {
-        const e = banco.estacoes().filter(x => x.ultimo_contato).sort((a, b) => b.ultimo_contato - a.ultimo_contato)[0];
-        if (!e) return null;
-        const linhas = banco.leituras(e.id, Math.min(calc.inicioDia(agora, cfg.fuso_min), agora - 86400), agora + 60);
-        return { atual: calc.atual(linhas, agora, cfg.fuso_min, e), ultimos10: linhas.filter(l => l.utc > agora - 600) };
-      } });
-    info.weathercloud = nuvem.estado;
-    const enviarNuvem = () => nuvem.verificar().catch(x => console.error(new Date().toISOString(), 'weathercloud: falha ao montar os dados:', x.message));
-    relogioNuvem = setInterval(enviarNuvem, 60 * 1000);
-    relogioNuvem.unref();
-  } else if (cfg.weathercloud) console.error(new Date().toISOString(), 'weathercloud: ID ou chave com formato inválido no config.json; envio desligado');
+  // Envio a sites de estacoes: confere a cada minuto; cada servico respeita o proprio intervalo.
+  const obterNuvem = agora => {
+    const e = banco.estacoes().filter(x => x.ultimo_contato).sort((a, b) => b.ultimo_contato - a.ultimo_contato)[0];
+    if (!e) return null;
+    const linhas = banco.leituras(e.id, Math.min(calc.inicioDia(agora, cfg.fuso_min), agora - 86400), agora + 60);
+    return { atual: calc.atual(linhas, agora, cfg.fuso_min, e), ultimos10: linhas.filter(l => l.utc > agora - 600) };
+  };
+  const nuvens = {}, relogiosNuvem = [];
+  for (const [nome, modulo] of [['weathercloud', weathercloud], ['wunderground', wunderground]]) {
+    if (!cfg[nome]) continue;
+    if (!modulo.credenciaisValidas(cfg[nome])) { console.error(new Date().toISOString(), nome + ': ID ou chave com formato inválido no config.json; envio desligado'); continue; }
+    const n = nuvens[nome] = modulo.criar({ ...cfg[nome], url: cfg[nome + '_url'], obter: obterNuvem, log: (...a) => console.log(new Date().toISOString(), ...a) });
+    info[nome] = n.estado;
+    const r = setInterval(() => n.verificar().catch(x => console.error(new Date().toISOString(), nome + ': falha ao montar os dados:', x.message)), 60 * 1000);
+    r.unref();
+    relogiosNuvem.push(r);
+  }
   const servidor = http.createServer(async (req, res) => {
     try {
       const u = new URL(req.url, 'http://local');
@@ -559,9 +564,9 @@ function iniciar(cfg = lerConfig(), info = {}) {
     }
   });
   servidor.listen(cfg.porta, () => console.log(`Servidor da estação em http://localhost:${cfg.porta}/ | banco ${cfg.banco} | previsão ${prev.ativa ? 'ativa' : 'sem coordenadas'}`));
-  const parar = () => { if (relogio) clearInterval(relogio); if (relogioChuva) clearInterval(relogioChuva); if (relogioPush) clearInterval(relogioPush); if (relogioNuvem) clearInterval(relogioNuvem); servidor.close(); banco.fechar(); };
+  const parar = () => { if (relogio) clearInterval(relogio); if (relogioChuva) clearInterval(relogioChuva); if (relogioPush) clearInterval(relogioPush); relogiosNuvem.forEach(clearInterval); servidor.close(); banco.fechar(); };
   process.once('SIGINT', () => { parar(); process.exit(0); });
-  return { servidor, banco, parar, push, nuvem, verificarAvisos: async (agora) => push && push.monitor(await publico(cfg, banco, prev), agora), coletarPluviometro: () => coletarPluviometro(cfg, banco, info.coletaChuva || (info.coletaChuva = {})) };
+  return { servidor, banco, parar, push, nuvens, verificarAvisos: async (agora) => push && push.monitor(await publico(cfg, banco, prev), agora), coletarPluviometro: () => coletarPluviometro(cfg, banco, info.coletaChuva || (info.coletaChuva = {})) };
 }
 
 // --log <arquivo>: grava a saida num arquivo (usado pela tarefa agendada do Windows, que

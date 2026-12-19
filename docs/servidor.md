@@ -286,6 +286,12 @@ O servidor pode publicar as medidas em [weathercloud.net](https://weathercloud.n
 
 Vão temperatura, umidade, ponto de orvalho, pressão ao nível do mar, vento (atual, média e máximo de 10 min), direção, chuva de hoje e intensidade. O máximo de vento é a maior média de 1 minuto, porque a estação não mede rajada. Pressão estimada e medidas com mais de 5 minutos não são enviadas, e os minutos perdidos não são reenviados. As coordenadas não são enviadas: o local no mapa é o cadastrado no site. O cartão **Weathercloud** na aba Servidor mostra o último envio e a falha, se houver. O ID e a Key ficam só no `config.json` (fora do git).
 
+## Envio ao Weather Underground
+
+Funciona como o do Weathercloud, a cada 5 minutos. Crie a estação em [wunderground.com/member/devices](https://www.wunderground.com/member/devices), rode `node backend\configurar-wunderground.js` no PC servidor, cole o Station ID e a Station Key e reinicie o servidor. Para parar: `--desligar` e reinicie.
+
+Vão temperatura, umidade, ponto de orvalho, pressão ao nível do mar, vento, direção, chuva da última hora e chuva de hoje, convertidos para as unidades americanas do protocolo. O campo de rajada não é enviado. Valem as mesmas regras de medida velha e pressão estimada. O estado aparece no cartão **Weather Underground** da aba Servidor.
+
 ## App no celular e notificações
 
 O site pode ser instalado como app (PWA), sem loja. Use sempre o endereço **https** (https://tempo.streamingpc.site): pelo IP da rede local (http) o navegador não instala nem permite notificações.
