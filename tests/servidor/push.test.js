@@ -127,9 +127,9 @@ test('inscrição: exige login, valida endereço e chaves, guarda preferências'
   assert.equal((await postar('inscrever', { inscricao: { endpoint: ep(1), keys: ap.keys } }, cookieAdmin, { Origin: 'https://outro.site' })).status, 403);
   const r = await postar('inscrever', { inscricao: { endpoint: ep(1), keys: ap.keys }, prefs: { estacao: false } }, cookieCasa);
   assert.equal(r.status, 200);
-  assert.deepEqual((await r.json()).prefs, { avisos: true, chuva: true, estacao: false });
+  assert.deepEqual((await r.json()).prefs, { avisos: true, inmet: true, chuva: true, estacao: false });
   const e = await (await postar('estado', { endpoint: ep(1) }, cookieCasa)).json();
-  assert.deepEqual(e, { inscrito: true, prefs: { avisos: true, chuva: true, estacao: false } });
+  assert.deepEqual(e, { inscrito: true, prefs: { avisos: true, inmet: true, chuva: true, estacao: false } });
   assert.deepEqual(await (await postar('estado', { endpoint: ep(99) }, cookieCasa)).json(), { inscrito: false });
 });
 
@@ -182,7 +182,7 @@ test('monitor: só avisa mudanças, respeita preferências e apaga inscrição v
   assert.deepEqual(r.map(x => x.titulo), ['Estação voltou']);
   respostaFalso = 201;
   assert.deepEqual(await (await postar('estado', { endpoint: ep(2) }, cookieAdmin)).json(), { inscrito: false });
-  assert.deepEqual(await (await postar('estado', { endpoint: ep(1) }, cookieCasa)).json(), { inscrito: true, prefs: { avisos: true, chuva: true, estacao: false } });
+  assert.deepEqual(await (await postar('estado', { endpoint: ep(1) }, cookieCasa)).json(), { inscrito: true, prefs: { avisos: true, inmet: true, chuva: true, estacao: false } });
 });
 
 test('cancelar remove a inscrição', async () => {

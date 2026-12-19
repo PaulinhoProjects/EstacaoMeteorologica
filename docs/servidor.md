@@ -280,6 +280,29 @@ Para tirar pulsos de chuva comprovadamente falsos de minutos específicos, sem a
 
 Os horários são os do registro em UTC, como aparecem no CSV. Antes de gravar, o script faz uma cópia do banco em `backend/dados/estacao-antes-correcao-chuva-<data>.db`. Depois, zera `chuva_pulsos` e `chuva_mm` desses minutos e anota o valor antigo, o motivo e a hora na tabela `correcoes`. O contador bruto `chuva_pulsos_desde_boot` continua como veio da estação. O reenvio do cartão não desfaz a correção, porque o servidor ignora os minutos que já existem. Se o banco for reconstruído do zero a partir do cartão, rode a correção de novo.
 
+## Avisos do INMET
+
+`backend/inmet.js` baixa os avisos em vigor no Brasil e mostra os que cobrem a estação. A conferência usa o polígono do aviso e é feita aqui: as coordenadas não vão para o INMET. A cada 10 minutos só o tamanho da lista é consultado; ela (cerca de 460 kB) é baixada quando muda, ou a cada 3 horas. Avisos iguais em dias seguidos aparecem como um só. Sem resposta do INMET por 12 horas, os avisos somem da página e o cartão na aba Servidor mostra a falha.
+
+Notificação ("O INMET publicar aviso para a região"): **Perigo** e **Grande Perigo** saem na hora; **Perigo Potencial** (amarelo) sai entre 6 h e 22 h, uma vez por sequência de dias seguidos. Os já notificados ficam na tabela `inmet_avisados`, então reiniciar não repete. Para desligar: `"inmet": false` no `config.json`.
+
+O endereço usado (`apiprevmet3.inmet.gov.br/avisos/ativos`) não tem documentação oficial e pode mudar. O serviço não substitui os alertas da Defesa Civil.
+
+## Chuva combinada
+
+`backend/conjunto.js` consulta 9 modelos no Open-Meteo a cada hora, calcula a mediana de cada hora e soma o dia. Comparação da previsão feita 1 dia antes com 18 dias medidos (30/11 a 18/12/2026):
+
+| Regra | Acertou 1 mm ou mais | Erro por dia | Pegou 10 mm ou mais | Falso de 10 mm |
+| --- | --- | --- | --- | --- |
+| Modelo europeu (ECMWF) | 13 de 18 | 5,4 mm | 5 de 5 | 4 |
+| Mediana por hora (usada) | 16 de 18 | 3,7 mm | 2 de 5 | 0 |
+| Mediana do total do dia | 12 de 18 | 4,2 mm | 3 de 5 | 2 |
+| Média | 12 de 18 | 5,5 mm | 3 de 5 | 6 |
+
+A mediana subestima chuva forte. Por isso, quando o europeu prevê 10 mm ou mais e bem acima dela, a página mostra os dois ("2–14 mm", "pode chegar a 14"). São poucos dias, todos na estação chuvosa: refazer a comparação com mais dados. A chance em %, os ícones, o vento e a temperatura continuam do Open-Meteo. O previsto fica na tabela `conjunto_horas`. A aba "Estação × modelo" ainda compara só o modelo original. Para desligar: `"conjunto": false`.
+
+As consultas ao Open-Meteo são repetidas até 4 vezes se a conexão falhar (`backend/rede.js`), e a página usa a última previsão guardada enquanto a nova não chega.
+
 ## Envio ao Weathercloud
 
 O servidor pode publicar as medidas em [weathercloud.net](https://weathercloud.net) a cada 10 minutos. No PC servidor, na pasta do projeto, rode `node backend\configurar-weathercloud.js`, cole o ID e a Key do dispositivo e reinicie o servidor. Para parar: `node backend\configurar-weathercloud.js --desligar` e reinicie.
@@ -317,4 +340,5 @@ node --test D:\EstacaoMeteorologica\tests\servidor\servidor.test.js
 node --test D:\EstacaoMeteorologica\tests\servidor\backup.test.js
 node --test D:\EstacaoMeteorologica\tests\servidor\push.test.js
 node --test D:\EstacaoMeteorologica\tests\servidor\weathercloud.test.js
+node --test D:\EstacaoMeteorologica\tests\servidor\avisos.test.js
 ```

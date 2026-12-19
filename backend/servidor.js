@@ -19,6 +19,8 @@ const previsao = require('./previsao');
 const { criarPush } = require('./push');
 const weathercloud = require('./weathercloud');
 const wunderground = require('./wunderground');
+const inmet = require('./inmet');
+const conjunto = require('./conjunto');
 
 const RAIZ = path.join(__dirname, '..');
 const PAGINAS = path.join(RAIZ, 'frontend');
@@ -46,6 +48,8 @@ function lerConfig() {
     latitude: numero(process.env.LATITUDE ?? arq.latitude),
     longitude: numero(process.env.LONGITUDE ?? arq.longitude),
     previsao_modelo: arq.previsao_modelo || '',
+    inmet: arq.inmet !== false,          // avisos oficiais que cobrem o local
+    conjunto: arq.conjunto !== false,    // chuva combinada de varios modelos
     // Area privada (backend/definir-senha.js) e pagina da propria estacao na rede local,
     // consultada pelo servidor para o diagnostico (a estacao nao fica exposta na internet).
     admin_usuario: arq.admin_usuario || '',
@@ -172,7 +176,7 @@ async function api(req, res, u, cfg, banco, prev, acesso, info) {
   const partes = u.pathname.split('/').filter(Boolean); // api, estacoes, id, recurso
   if (partes[1] === 'saude') return enviar(res, 200, { ok: true, agora: iso(Math.floor(Date.now() / 1000)) });
   if (partes[1] === 'config') return enviar(res, 200, { nome: cfg.nome, local: cfg.local, fuso_min: cfg.fuso_min, previsao: prev.ativa });
-  if (partes[1] === 'publico') return enviar(res, 200, await publico(cfg, banco, prev));
+  if (partes[1] === 'publico') return enviar(res, 200, await publico(cfg, banco, prev, info));
   if (partes[1] === 'sessao') {
     const s = acesso.sessao(req);
     return enviar(res, 200, s ? { logado: true, usuario: s.usuario, papel: s.papel, expira: iso(s.expira) } : { logado: false, configurado: acesso.configurado() });
@@ -242,7 +246,7 @@ async function api(req, res, u, cfg, banco, prev, acesso, info) {
 }
 
 // Dados abertos ao publico: condicoes de agora e previsao curta. Nada de diagnostico.
-async function publico(cfg, banco, prev) {
+async function publico(cfg, banco, prev, info = {}) {
   const agora = Math.floor(Date.now() / 1000);
   const out = { nome: cfg.nome, local: cfg.local, fuso_min: cfg.fuso_min, agora: iso(agora), estacao: null, previsao: null };
   const e = banco.estacoes().filter(x => x.ultimo_contato).sort((a, b) => b.ultimo_contato - a.ultimo_contato)[0];
@@ -259,9 +263,12 @@ async function publico(cfg, banco, prev) {
       };
     }
   }
+  const avisos = info.inmet ? info.inmet.avisos(agora) : null;
+  out.inmet = avisos && { fonte: 'INMET', conferido: iso(info.inmet.estado.conferido), avisos };
   if (prev.ativa) {
     try {
       const p = await prev.obter();
+      const comb = new Map((info.conjunto ? info.conjunto.dias(agora) : []).map(({ t, ...d }) => [t, d]));
       const hora = Math.floor(agora / 3600) * 3600;
       out.previsao = {
         fonte: p.fonte, obtida: p.obtida, desatualizada: !!p.desatualizada, atual: p.atual,
@@ -269,7 +276,7 @@ async function publico(cfg, banco, prev) {
           chuva_mm: h.chuva_mm, codigo: h.codigo, dia: h.dia, vento_kmh: h.vento_kmh, rajada_kmh: h.rajada_kmh })),
         dias: p.dias.filter(d => !d.passado).slice(0, 7).map(d => ({ t: d.t, codigo: d.codigo, tmin_c: d.tmin_c, tmax_c: d.tmax_c,
           chuva_mm: d.chuva_mm, prob_chuva_pct: d.prob_chuva_pct, vento_max_kmh: d.vento_max_kmh, rajada_max_kmh: d.rajada_max_kmh,
-          nascer: d.nascer, por: d.por, uv_max: d.uv_max, geada: d.geada })),
+          nascer: d.nascer, por: d.por, uv_max: d.uv_max, geada: d.geada, combinada: comb.get(d.t) || null })),
       };
     } catch { /* sem previsao: a pagina mostra so a estacao */ }
   }
@@ -388,6 +395,8 @@ async function admin(req, res, recurso, cfg, banco, prev, acesso, info, papel) {
       banco: { arquivo: path.basename(cfg.banco), bytes: arquivos.reduce((s, f) => s + fs.statSync(f).size, 0), ...c,
         primeira_leitura: c.primeira_leitura && iso(c.primeira_leitura), ultima_previsao: c.ultima_previsao && iso(c.ultima_previsao) },
       weathercloud: estadoNuvem(info.weathercloud), wunderground: estadoNuvem(info.wunderground),
+      inmet: info.inmet ? { conferido: info.inmet.estado.conferido && iso(info.inmet.estado.conferido), baixado: info.inmet.estado.baixado && iso(info.inmet.estado.baixado), erro: info.inmet.estado.erro, avisos: (info.inmet.avisos() || []).length } : null,
+      conjunto: info.conjunto ? { obtida: info.conjunto.estado.obtida && iso(info.conjunto.estado.obtida), erro: info.conjunto.estado.erro, modelos: info.conjunto.estado.modelos } : null,
       previsao: p, estacao_url: cfg.estacao_url,
       acesso: { https: acesso.viaHttps(req), ip: acesso.ipCliente(req), token_leitura: !!cfg.token_leitura },
       log: adm && !!info.log, papel,
@@ -483,6 +492,19 @@ function iniciar(cfg = lerConfig(), info = {}) {
     relogio = setInterval(atualizar, 30 * 60 * 1000);
     relogio.unref();
   }
+  // Avisos do INMET (a cada 10 min) e chuva combinada (a cada hora), sempre em segundo plano:
+  // a pagina usa o ultimo resultado e nunca espera por eles.
+  const relogiosExtras = [];
+  const repetir = (f, s) => { f(); const r = setInterval(f, s * 1000); r.unref(); relogiosExtras.push(r); };
+  if (cfg.inmet) {
+    const x = inmet.criar({ latitude: cfg.latitude, longitude: cfg.longitude, url: cfg.inmet_url });
+    if (x.ativa) { info.inmet = x; repetir(() => x.atualizar(), 600); }
+  }
+  if (cfg.conjunto) {
+    const x = conjunto.criar(cfg, cfg.buscar, (horas, agora) => banco.gravarConjunto(horas, agora));
+    // Consulta de hora em hora; se falhar, tenta de novo em 5 min.
+    if (x.ativa) { info.conjunto = x; repetir(() => { const a = Date.now() / 1000; if (!x.estado.obtida || a - x.estado.obtida >= 3500) x.atualizar(); }, 300); }
+  }
   // Guarda o diagnostico do pluviometro a cada COLETA_CHUVA_S, mesmo sem ninguem na pagina.
   let relogioChuva = null;
   if (cfg.estacao_url && cfg.coletar_pluviometro !== false) {
@@ -500,7 +522,7 @@ function iniciar(cfg = lerConfig(), info = {}) {
         sub: cfg.push_contato || 'https://tempo.streamingpc.site', enderecoValido: cfg.push_endereco_valido,
         usuarioExiste: nome => listaUsuarios(cfg).some(x => x.usuario.toLowerCase() === String(nome).toLowerCase()),
         log: (...a) => console.log(new Date().toISOString(), ...a) });
-      const verificar = () => publico(cfg, banco, prev).then(p => push.monitor(p)).catch(x => console.error(new Date().toISOString(), 'push:', x.message));
+      const verificar = () => publico(cfg, banco, prev, info).then(p => push.monitor(p)).catch(x => console.error(new Date().toISOString(), 'push:', x.message));
       if (cfg.push_monitor !== false) {
         verificar();
         relogioPush = setInterval(verificar, 60 * 1000);
@@ -564,9 +586,9 @@ function iniciar(cfg = lerConfig(), info = {}) {
     }
   });
   servidor.listen(cfg.porta, () => console.log(`Servidor da estação em http://localhost:${cfg.porta}/ | banco ${cfg.banco} | previsão ${prev.ativa ? 'ativa' : 'sem coordenadas'}`));
-  const parar = () => { if (relogio) clearInterval(relogio); if (relogioChuva) clearInterval(relogioChuva); if (relogioPush) clearInterval(relogioPush); relogiosNuvem.forEach(clearInterval); servidor.close(); banco.fechar(); };
+  const parar = () => { if (relogio) clearInterval(relogio); if (relogioChuva) clearInterval(relogioChuva); if (relogioPush) clearInterval(relogioPush); relogiosNuvem.forEach(clearInterval); relogiosExtras.forEach(clearInterval); servidor.close(); banco.fechar(); };
   process.once('SIGINT', () => { parar(); process.exit(0); });
-  return { servidor, banco, parar, push, nuvens, verificarAvisos: async (agora) => push && push.monitor(await publico(cfg, banco, prev), agora), coletarPluviometro: () => coletarPluviometro(cfg, banco, info.coletaChuva || (info.coletaChuva = {})) };
+  return { servidor, banco, parar, push, nuvens, verificarAvisos: async (agora) => push && push.monitor(await publico(cfg, banco, prev, info), agora), coletarPluviometro: () => coletarPluviometro(cfg, banco, info.coletaChuva || (info.coletaChuva = {})) };
 }
 
 // --log <arquivo>: grava a saida num arquivo (usado pela tarefa agendada do Windows, que

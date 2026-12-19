@@ -3,9 +3,11 @@
 // pela estacao. Guarda a ultima resposta: se a consulta falhar, devolve a anterior marcada.
 'use strict';
 const calc = require('./calculos');
+const { comTentativas } = require('./rede');
 
 const URL_PADRAO = 'https://api.open-meteo.com/v1/forecast';
 const VALIDADE_S = 30 * 60;
+const ATRASADA_S = 2 * 3600;   // mais velha que isto: a pagina avisa
 const HORAS = ['temperature_2m', 'relative_humidity_2m', 'precipitation_probability', 'precipitation', 'weather_code',
   'wind_speed_10m', 'wind_gusts_10m', 'wind_direction_10m', 'is_day', 'pressure_msl'];
 const DIAS = ['weather_code', 'temperature_2m_max', 'temperature_2m_min', 'precipitation_sum', 'precipitation_probability_max',
@@ -58,7 +60,7 @@ function normalizar(j, agora = Math.floor(Date.now() / 1000)) {
 
 function criar(cfg, buscar = fetch, aoAtualizar = null) {
   const ativa = Number.isFinite(cfg.latitude) && Number.isFinite(cfg.longitude);
-  let guardada = null, emCurso = null;
+  let guardada = null, emCurso = null, falhando = false;
   async function obter() {
     if (!ativa) return null;
     const agora = Math.floor(Date.now() / 1000);
@@ -66,19 +68,23 @@ function criar(cfg, buscar = fetch, aoAtualizar = null) {
     if (!emCurso) {
       emCurso = (async () => {
         try {
-          const r = await buscar(montarUrl(cfg), { signal: AbortSignal.timeout(15000) });
+          const r = await comTentativas(buscar, montarUrl(cfg));
           if (!r.ok) throw new Error('Open-Meteo respondeu ' + r.status);
           const dados = { ...normalizar(await r.json(), agora), obtida: new Date(agora * 1000).toISOString() };
           guardada = { obtida: agora, dados };
+          if (falhando) console.log(new Date().toISOString(), 'Previsão restabelecida');
+          falhando = false;
           if (aoAtualizar) try { aoAtualizar(dados, agora); } catch (e) { console.error(new Date().toISOString(), 'Previsão não gravada:', e.message); }
         } catch (e) {
-          console.error(new Date().toISOString(), 'Previsão indisponível:', e.message);
+          if (!falhando) console.error(new Date().toISOString(), 'Previsão indisponível:', e.message);
+          falhando = true;
           if (!guardada) throw e;
         } finally { emCurso = null; }
       })();
     }
-    await emCurso;
-    const desatualizada = agora - guardada.obtida >= VALIDADE_S;
+    // Com uma previsao guardada, devolve ela na hora: a nova chega em segundo plano.
+    if (!guardada) await emCurso;
+    const desatualizada = agora - guardada.obtida >= ATRASADA_S;
     return desatualizada ? { ...guardada.dados, desatualizada: true } : guardada.dados;
   }
   return { ativa, obter };

@@ -385,6 +385,9 @@
     if (e && e.chovendo) out.push(['info', 'chuva', 'Chovendo agora', `${nf(e.intensidade_mm_h, 1)} mm/h · ${nf(e.chuva_hoje_mm, 1)} mm hoje.`]);
     // Sinais de mudança do tempo calculados pelo servidor com as medidas da estação.
     const FONTE = { 'estação': 'Sinal medido pela estação', 'estação e modelo': 'Sinal da estação, confirmado pelo modelo', modelo: 'Previsão do modelo' };
+    // Avisos oficiais do INMET que cobrem a estação.
+    for (const a of (pub.inmet && pub.inmet.avisos) || []) out.push([a.nivel >= 7 ? 'perigo' : a.ativo ? 'aviso' : 'info', a.icone, `INMET: ${a.evento} (${a.severidade})`,
+      `${a.quando}. ${a.riscos}${a.nivel >= 7 ? ' Emergência: Defesa Civil 199, Bombeiros 193.' : ''}`]);
     for (const s of pub.sinais || []) out.push([s.nivel, s.icone, s.titulo, `${s.texto} ${FONTE[s.fonte] || ''}.`.trim()]);
     if (p) {
       const prox = (p.horas || []).filter(h => h.t <= agora + 12 * 3600);
@@ -394,7 +397,7 @@
       if (raj && raj.rajada_kmh >= 50) out.push(['aviso', 'vento', 'Rajadas fortes', `Até ${nf(raj.rajada_kmh, 0)} km/h por volta das ${hhmm(raj.t)}.`]);
       (p.dias || []).slice(0, 2).forEach((d, i) => {
         const quando = i ? 'amanhã' : 'hoje';
-        if (fin(d.chuva_mm) && d.chuva_mm >= 20 && d.prob_chuva_pct >= 60) out.push(['aviso', 'chuva', `Chuva forte prevista para ${quando}`, `${nf(d.chuva_mm, 0)} mm, com ${d.prob_chuva_pct}% de chance.`]);
+        if (fin(d.chuva_mm) && d.chuva_mm >= 20 && d.prob_chuva_pct >= 60) out.push(['aviso', 'chuva', `Chuva forte prevista para ${quando}`, `Até ${nf(d.chuva_mm, 0)} mm, com ${d.prob_chuva_pct}% de chance.${d.combinada ? ` ${d.combinada.com_10mm} de ${d.combinada.modelos} modelos preveem 10 mm ou mais.` : ''}`]);
         if (d.geada) out.push([d.geada === 'alto' ? 'perigo' : 'aviso', 'floco', `Risco ${d.geada} de geada ${quando}`, `Mínima prevista de ${nf(d.tmin_c, 1)} °C.`]);
         if (fin(d.tmax_c) && d.tmax_c >= 34) out.push(['aviso', 'term', `Calor forte ${quando}`, `Máxima prevista de ${nf(d.tmax_c, 0)} °C.`]);
       });
@@ -408,6 +411,14 @@
       `<div class="alerta ${tipo}"><div class="alerta-ic">${ic(icone)}</div><div><div class="alerta-tit">${esc(tit)}</div><div class="alerta-txt">${esc(txt)}</div></div></div>`).join('');
   }
 
+  // Chuva do dia: mediana dos modelos; o modelo europeu entra como "até" quando prevê bem mais.
+  function chuvaDia(d) {
+    const c = d.combinada;
+    if (!c) return { txt: fin(d.chuva_mm) ? nf(d.chuva_mm, d.chuva_mm < 10 ? 1 : 0) + ' mm' : '—', curto: fin(d.chuva_mm) && d.chuva_mm >= 0.5 ? nf(d.chuva_mm, 0) + ' mm' : '' };
+    const ate = fin(c.europeu_mm) && c.europeu_mm >= 10 && c.europeu_mm > c.chuva_mm + 3 ? c.europeu_mm : null;
+    return { txt: `${nf(c.chuva_mm, c.chuva_mm < 10 ? 1 : 0)} mm${ate ? ` (pode chegar a ${nf(ate, 0)})` : ''}`,
+      curto: ate ? `${nf(c.chuva_mm, 0)}–${nf(ate, 0)} mm` : c.chuva_mm >= 0.5 ? nf(c.chuva_mm, 0) + ' mm' : '', dica: `${c.com_chuva} de ${c.modelos} modelos preveem chuva` };
+  }
   function renderPrevisao(pub) {
     const p = pub.previsao;
     $('bloco-horas').hidden = $('bloco-dias').hidden = $('bloco-sol').hidden = !p;
@@ -421,6 +432,8 @@
         <span class="hora-p">${fin(h.prob_chuva_pct) && h.prob_chuva_pct >= 10 ? h.prob_chuva_pct + '%' : ''}</span>
       </div>`).join('');
     const dias = p.dias || [];
+    const comb = dias.find(d => d.combinada);
+    $('nota-dias').textContent = comb ? `chuva: mediana de ${comb.combinada.modelos} modelos` : '';
     const lo = Math.min(...dias.map(d => d.tmin_c).filter(fin)), hi = Math.max(...dias.map(d => d.tmax_c).filter(fin));
     const hoje = diaLocal(Date.now() / 1000);
     $('dias').innerHTML = dias.map(d => {
@@ -429,7 +442,7 @@
       return `<li class="dia">
         <span class="dia-n">${n}<small>${ddmm(d.t + 12 * 3600)}</small></span>
         ${wx(d.codigo, true)}
-        <span class="dia-chuva">${fin(d.prob_chuva_pct) && d.prob_chuva_pct >= 10 ? d.prob_chuva_pct + '%' : ''}<small>${fin(d.chuva_mm) && d.chuva_mm >= 0.5 ? nf(d.chuva_mm, 0) + ' mm' : ''}</small></span>
+        <span class="dia-chuva"${chuvaDia(d).dica ? ` title="${chuvaDia(d).dica}"` : ''}>${fin(d.prob_chuva_pct) && d.prob_chuva_pct >= 10 ? d.prob_chuva_pct + '%' : ''}<small>${chuvaDia(d).curto}</small></span>
         <span class="faixa"><span class="min">${nf(d.tmin_c, 0)}°</span><span class="faixa-trilho"><span class="faixa-barra" style="left:${a}%;right:${100 - b}%"></span></span><span class="max">${nf(d.tmax_c, 0)}°</span></span>
       </li>`;
     }).join('');
@@ -449,7 +462,8 @@
           <div class="linha-kv"><span>${ic('lua')}Pôr do sol</span><b>${fin(d0.por) ? hhmm(d0.por) : '—'}</b></div>
           <div class="linha-kv"><span>${ic('sol')}Índice UV máximo</span><b>${fin(d0.uv_max) ? nf(d0.uv_max, 0) : '—'}</b></div>
           <div class="linha-kv"><span>${ic('vento')}Rajada prevista</span><b>${fin(d0.rajada_max_kmh) ? nf(d0.rajada_max_kmh, 0) + ' km/h' : '—'}</b></div>
-          <div class="linha-kv"><span>${ic('chuva')}Chuva prevista</span><b>${fin(d0.chuva_mm) ? nf(d0.chuva_mm, 1) + ' mm' : '—'}${fin(d0.prob_chuva_pct) ? ` · ${d0.prob_chuva_pct}%` : ''}</b></div>
+          <div class="linha-kv"><span>${ic('chuva')}Chuva prevista</span><b>${chuvaDia(d0).txt}${fin(d0.prob_chuva_pct) ? ` · ${d0.prob_chuva_pct}%` : ''}</b></div>
+          ${d0.combinada ? `<div class="linha-kv"><span>${ic('nuvem')}Modelos que preveem chuva</span><b>${d0.combinada.com_chuva} de ${d0.combinada.modelos}</b></div>` : ''}
         </div>`;
     }
   }
@@ -798,7 +812,10 @@
         `<div class="linha-kv" style="display:block"><div style="display:flex;justify-content:space-between"><span>Memória em uso</span><b>${nf(memUso * 100, 0)}% de ${bytes(s.sistema.memoria_total)}</b></div><div class="medidor"><i style="width:${memUso * 100}%"></i></div></div>`),
       cartaoDiag('nuvem', 'Previsão', p && !p.erro ? (p.desatualizada ? selo('aviso', 'Atrasada') : selo('', 'Em dia')) : selo('neutro', 'Desativada'),
         p && !p.erro ? kv('Fonte', esc(p.fonte)) + kv('Última consulta', `${dataHora(p.obtida)} <span class="nota">(${ha(p.obtida)})</span>`) +
-          kv('Modelo', esc(p.modelo)) + (p.latitude != null ? kv('Coordenadas', `${nf(p.latitude, 4)}, ${nf(p.longitude, 4)}`) : '') + kv('Atualização', 'a cada 30 min') : kv('Situação', 'sem coordenadas ou sem resposta')),
+          kv('Modelo', esc(p.modelo)) + (p.latitude != null ? kv('Coordenadas', `${nf(p.latitude, 4)}, ${nf(p.longitude, 4)}`) : '') + kv('Atualização', 'a cada 30 min') +
+          (s.conjunto ? kv('Chuva combinada', s.conjunto.obtida ? `${s.conjunto.modelos} modelos <span class="nota">(${ha(s.conjunto.obtida)})</span>` : 'aguardando') : '') : kv('Situação', 'sem coordenadas ou sem resposta')),
+      s.inmet ? cartaoDiag('alerta', 'Avisos do INMET', s.inmet.erro ? selo('aviso', 'Com falha') : s.inmet.conferido ? selo('', 'Em dia') : selo('neutro', 'Aguardando'),
+        kv('Avisos para o local', s.inmet.conferido ? s.inmet.avisos : '—') + kv('Última conferência', s.inmet.conferido ? `${dataHora(s.inmet.conferido)} <span class="nota">(${ha(s.inmet.conferido)})</span>` : 'nenhuma ainda') + kv('Intervalo', '10 min') + (s.inmet.erro ? kv('Situação', 'sem resposta do INMET') : '')) : '',
       ...[['Weathercloud', s.weathercloud, 10], ['Weather Underground', s.wunderground, 5]].filter(x => x[1]).map(([nome, w, min]) =>
         cartaoDiag('nuvem', nome, w.erro ? selo('aviso', 'Com falha') : w.ultimo_envio ? selo('', 'Enviando') : selo('neutro', 'Aguardando'),
           kv('Último envio aceito', w.ultimo_envio ? `${dataHora(w.ultimo_envio)} <span class="nota">(${ha(w.ultimo_envio)})</span>` : 'nenhum ainda') +
@@ -987,7 +1004,7 @@
   const ehIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const instalado = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const b64Bytes = s => { const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)); return Uint8Array.from(b, c => c.charCodeAt(0)); };
-  const prefsNT = () => ({ avisos: $('nt-avisos').checked, chuva: $('nt-chuva').checked, estacao: $('nt-estacao').checked });
+  const prefsNT = () => ({ avisos: $('nt-avisos').checked, inmet: $('nt-inmet').checked, chuva: $('nt-chuva').checked, estacao: $('nt-estacao').checked });
   function estadoNT(txt, { dica = '', ativo = false, podeAtivar = true, opcoes = true } = {}) {
     $('nt-estado').textContent = txt;
     $('nt-dica').innerHTML = dica; $('nt-dica').hidden = !dica;
@@ -1028,7 +1045,7 @@
       if (NT.insc) {
         let r = await postar('/api/push/estado', { endpoint: NT.insc.endpoint });
         if (!r.inscrito) r = await postar('/api/push/inscrever', { inscricao: NT.insc.toJSON(), prefs: prefsNT(), agente: navigator.userAgent });
-        $('nt-avisos').checked = r.prefs.avisos; $('nt-chuva').checked = r.prefs.chuva; $('nt-estacao').checked = r.prefs.estacao;
+        $('nt-avisos').checked = r.prefs.avisos; $('nt-inmet').checked = r.prefs.inmet; $('nt-chuva').checked = r.prefs.chuva; $('nt-estacao').checked = r.prefs.estacao;
         return estadoNT('Ativas neste aparelho.', { ativo: true });
       }
       if (Notification.permission === 'denied') {
@@ -1068,7 +1085,7 @@
     try { await postar('/api/push/teste', { endpoint: NT.insc.endpoint }); b.textContent = 'Enviado'; } catch (e) { erroNT(e); b.textContent = 'Enviar teste'; }
     setTimeout(() => { b.disabled = false; b.textContent = 'Enviar teste'; }, 4000);
   };
-  ['nt-avisos', 'nt-chuva', 'nt-estacao'].forEach(id => ($(id).onchange = async () => {
+  ['nt-avisos', 'nt-inmet', 'nt-chuva', 'nt-estacao'].forEach(id => ($(id).onchange = async () => {
     if (!NT.insc) return;
     erroNT(null);
     try { await postar('/api/push/inscrever', { inscricao: NT.insc.toJSON(), prefs: prefsNT(), agente: navigator.userAgent }); } catch (e) { erroNT(e); }

@@ -62,6 +62,13 @@ function abrir(arquivo) {
       registrado INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS eventos_chuva_utc ON eventos_chuva (estacao, utc);
+    -- Chuva combinada de varios modelos (backend/conjunto.js), como foi prevista, por hora.
+    CREATE TABLE IF NOT EXISTS conjunto_horas (
+      alvo INTEGER NOT NULL, obtida INTEGER NOT NULL, chuva_mm REAL NOT NULL, modelos INTEGER NOT NULL,
+      PRIMARY KEY (alvo, obtida)
+    ) WITHOUT ROWID;
+    -- Avisos do INMET que ja viraram notificacao (para o reinicio nao repetir).
+    CREATE TABLE IF NOT EXISTS inmet_avisados (chave TEXT PRIMARY KEY, quando INTEGER NOT NULL) WITHOUT ROWID;
     -- Aparelhos inscritos para notificacoes (backend/push.js). endpoint e as chaves vem do navegador.
     CREATE TABLE IF NOT EXISTS push_inscricoes (
       endpoint TEXT PRIMARY KEY,
@@ -98,6 +105,21 @@ function abrir(arquivo) {
         db.exec('COMMIT');
       } catch (e) { db.exec('ROLLBACK'); throw e; }
       return novas;
+    },
+    // Horas futuras (ate 48 h) da previsao combinada; uma gravacao por hora de consulta.
+    gravarConjunto(horas, agora) {
+      const obtida = Math.floor(agora / 3600) * 3600;
+      const ins = db.prepare('INSERT OR IGNORE INTO conjunto_horas (alvo, obtida, chuva_mm, modelos) VALUES (?, ?, ?, ?)');
+      db.exec('BEGIN');
+      try {
+        for (const h of horas) if (h.t > obtida && h.t <= obtida + 48 * 3600) ins.run(h.t, obtida, h.chuva_mm, h.n);
+        db.exec('COMMIT');
+      } catch (e) { db.exec('ROLLBACK'); throw e; }
+    },
+    inmetAvisado(chave) { return !!db.prepare('SELECT 1 FROM inmet_avisados WHERE chave = ?').get(chave); },
+    marcarInmet(chave, agora) {
+      db.prepare('INSERT OR IGNORE INTO inmet_avisados (chave, quando) VALUES (?, ?)').run(chave, agora);
+      db.prepare('DELETE FROM inmet_avisados WHERE quando < ?').run(agora - 90 * 86400);
     },
     previsoes(de, ate) {
       return db.prepare('SELECT * FROM previsoes WHERE alvo > ? AND alvo <= ? ORDER BY alvo, obtida').all(de, ate);

@@ -9,7 +9,7 @@ const path = require('node:path');
 const b64u = b => Buffer.from(b).toString('base64url');
 const deB64u = s => Buffer.from(String(s || ''), 'base64url');
 const MAX_INSCRICOES = 50;
-const PREFS_PADRAO = { avisos: true, chuva: true, estacao: true };
+const PREFS_PADRAO = { avisos: true, inmet: true, chuva: true, estacao: true };
 
 // Servicos de envio dos navegadores (Chrome/Android, Firefox, Safari/iPhone, Edge/Windows).
 // O servidor so faz POST para estes enderecos.
@@ -142,7 +142,7 @@ function criarPush(o) {
     return { codigo: 404, corpo: { erro: 'Não encontrado.' } };
   }
 
-  return { chave: chaves.publica, enviarTodos, rota, monitor: criarMonitor(enviarTodos, log) };
+  return { chave: chaves.publica, enviarTodos, rota, monitor: criarMonitor(enviarTodos, log, banco.inmetAvisado ? { visto: c => banco.inmetAvisado(c), marcar: (c, t) => banco.marcarInmet(c, t) } : undefined) };
 }
 
 function lerPrefs(i) {
@@ -157,7 +157,9 @@ const PARADA_S = 600;              // a pagina publica ja diz "sem contato" depo
 
 // Recebe o resumo publico (o mesmo da pagina) a cada verificacao. A primeira so registra o
 // estado, para que reiniciar o servidor nao repita avisos.
-function criarMonitor(enviarTodos, log) {
+// memoria: avisos do INMET ja notificados (no banco, para o reinicio nao repetir nem perder um).
+const memoriaVazia = () => { const m = new Set(); return { visto: c => m.has(c), marcar: c => m.add(c) }; };
+function criarMonitor(enviarTodos, log, memoria = memoriaVazia()) {
   let anterior = null;
   const enviados = new Map();
   const pode = (chave, espera, agora) => agora - (enviados.get(chave) || -Infinity) >= espera;
@@ -191,6 +193,22 @@ function criarMonitor(enviarTodos, log) {
       msgs.push(['estacao', { titulo: 'Estação voltou', tag: 'estacao', texto: 'A estação voltou a enviar dados. Os minutos guardados no cartão chegam em seguida.' }]);
     }
     for (const [tipo, m] of msgs) await enviarTodos(tipo, { ...m, url: '/' }).catch(x => log('push: ' + x.message));
+    // Avisos do INMET sobre o local. "Perigo" ou mais: na hora. "Perigo Potencial" (amarelo, quase
+    // diario na epoca de chuva): so das 6 h as 22 h e uma vez por sequencia de dias seguidos.
+    for (const g of (pub && pub.inmet && pub.inmet.avisos) || []) {
+      const novas = g.chaves.filter(c => !memoria.visto(c));
+      if (!novas.length || g.inicio > agora + 48 * 3600) continue;
+      if (g.nivel <= 6) {
+        if (novas.length < g.chaves.length) { novas.forEach(c => memoria.marcar(c, agora)); continue; }
+        const h = new Date((agora + (pub.fuso_min ?? -180) * 60) * 1000).getUTCHours();
+        if (h < 6 || h >= 22) continue;
+      }
+      const m = { titulo: `Aviso do INMET: ${g.evento} (${g.severidade})`, texto: `${g.quando}. ${g.riscos}`.slice(0, 400), tag: 'inmet-' + novas[0], nivel: g.nivel >= 7 ? 'perigo' : 'aviso', url: '/' };
+      const r = await enviarTodos('inmet', m).catch(x => { log('push: ' + x.message); return null; });
+      if (!r || (r.aparelhos > 0 && !r.entregues)) continue;  // sem internet: tenta de novo no proximo minuto
+      g.chaves.forEach(c => memoria.marcar(c, agora));
+      msgs.push(['inmet', m]);
+    }
     return msgs.map(([tipo, m]) => ({ tipo, titulo: m.titulo }));
   };
 }

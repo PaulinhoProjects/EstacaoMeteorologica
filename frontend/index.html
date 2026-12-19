@@ -72,7 +72,7 @@
 
     <div class="grade-2">
       <div class="bloco" id="bloco-dias" hidden>
-        <div class="bloco-cab"><h2>Próximos dias</h2></div>
+        <div class="bloco-cab"><h2>Próximos dias</h2><span class="nota" id="nota-dias"></span></div>
         <div class="cartao"><ol class="dias" id="dias"></ol></div>
       </div>
       <div class="bloco" id="bloco-sol" hidden>
@@ -221,7 +221,7 @@
 
 <footer class="rodape">
   <div class="rodape-in">
-    <span id="rodape-fonte">Medições da estação local. Previsão: Open-Meteo (CC BY 4.0).</span>
+    <span id="rodape-fonte">Medições da estação local. Previsão: Open-Meteo (CC BY 4.0). Avisos: INMET.</span>
     <span id="rodape-hora"></span>
   </div>
 </footer>
@@ -258,7 +258,8 @@
     </div>
     <fieldset class="nt-opcoes" id="nt-opcoes">
       <legend>Avisar quando</legend>
-      <label class="check"><input type="checkbox" id="nt-avisos" checked> Houver sinal de mudança do tempo</label>
+      <label class="check"><input type="checkbox" id="nt-avisos" checked> A estação der sinal de mudança do tempo</label>
+      <label class="check"><input type="checkbox" id="nt-inmet" checked> O INMET publicar aviso para a região</label>
       <label class="check"><input type="checkbox" id="nt-chuva" checked> Começar a chover na estação</label>
       <label class="check"><input type="checkbox" id="nt-estacao" checked> A estação parar de enviar ou voltar</label>
     </fieldset>
