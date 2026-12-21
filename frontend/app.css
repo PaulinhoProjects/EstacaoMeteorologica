@@ -287,6 +287,18 @@ main { flex: 1; padding-top: 24px; padding-bottom: 48px; outline: none; }
 .dia svg.wx { width: 32px; height: 32px; }
 .dia-chuva { font-size: 12.5px; color: var(--c-chuva); font-weight: 600; line-height: 1.25; }
 .dia-chuva small { display: block; color: var(--texto-3); font-weight: 400; }
+.dia { cursor: pointer; }
+.dia:focus-visible { outline: 2px solid var(--acento); outline-offset: -2px; border-radius: 10px; }
+.dia[aria-expanded="true"] .dia-n { color: var(--acento); }
+.dia-det { grid-column: 1 / -1; cursor: default; padding: 4px 0 6px; }
+.det-lista { margin-bottom: 6px; }
+.det-horas { margin-top: 4px; }
+.det-horas .hora { width: 62px; padding: 8px 2px; gap: 4px; }
+.det-horas .hora svg.wx { width: 28px; height: 28px; }
+.hora-mm { font-size: 11px; color: var(--texto-3); min-height: 14px; }
+.hora-v { font-size: 11.5px; color: var(--texto-2); display: inline-flex; align-items: center; gap: 2px; }
+.seta-mini { width: 12px; height: 12px; }
+.det-leg { margin: 4px 0 0; font-size: 11.5px; }
 .faixa { display: grid; grid-template-columns: 34px 1fr 34px; align-items: center; gap: 8px; font-size: 14px; }
 .faixa .min { color: var(--texto-3); text-align: right; }
 .faixa .max { font-weight: 650; }

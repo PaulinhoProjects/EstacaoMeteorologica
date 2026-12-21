@@ -303,6 +303,10 @@ A mediana subestima chuva forte. Por isso, quando o europeu prevê 10 mm ou mais
 
 As consultas ao Open-Meteo são repetidas até 4 vezes se a conexão falhar (`backend/rede.js`), e a página usa a última previsão guardada enquanto a nova não chega.
 
+## Previsão de 10 dias
+
+A página mostra 10 dias. A chuva de cada dia aparece como faixa: do valor combinado dos modelos até o do modelo europeu, quando ele prevê mais (por exemplo, "0–1 mm"). Tocar num dia abre o resumo (chuva, quantos modelos preveem chuva, vento, UV, nascer e pôr do sol) e a previsão hora a hora, buscada só nessa hora em `/api/publico/dia?t=<início do dia>`. A chuva por hora usa a mediana dos modelos quando houver. Do 8º dia em diante a página avisa que a previsão costuma mudar.
+
 ## Resumos do dia
 
 `backend/resumo.js` envia três notificações por dia, sozinho, aos aparelhos com a opção "Resumo do clima" ligada:

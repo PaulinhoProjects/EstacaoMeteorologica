@@ -412,12 +412,53 @@
   }
 
   // Chuva do dia: mediana dos modelos; o modelo europeu entra como "até" quando prevê bem mais.
+  // Faixa de chuva do dia: da mediana dos modelos ate o modelo europeu, quando ele preve mais.
   function chuvaDia(d) {
-    const c = d.combinada;
-    if (!c) return { txt: fin(d.chuva_mm) ? nf(d.chuva_mm, d.chuva_mm < 10 ? 1 : 0) + ' mm' : '—', curto: fin(d.chuva_mm) && d.chuva_mm >= 0.5 ? nf(d.chuva_mm, 0) + ' mm' : '' };
-    const ate = fin(c.europeu_mm) && c.europeu_mm >= 10 && c.europeu_mm > c.chuva_mm + 3 ? c.europeu_mm : null;
-    return { txt: `${nf(c.chuva_mm, c.chuva_mm < 10 ? 1 : 0)} mm${ate ? ` (pode chegar a ${nf(ate, 0)})` : ''}`,
-      curto: ate ? `${nf(c.chuva_mm, 0)}–${nf(ate, 0)} mm` : c.chuva_mm >= 0.5 ? nf(c.chuva_mm, 0) + ' mm' : '', dica: `${c.com_chuva} de ${c.modelos} modelos preveem chuva` };
+    const c = d.combinada, lo = c ? c.chuva_mm : d.chuva_mm;
+    if (!fin(lo)) return { txt: '—', curto: '' };
+    const hi = c && fin(c.europeu_mm) && c.europeu_mm > lo ? c.europeu_mm : lo;
+    const a = Math.round(lo), b = Math.round(hi), cd = v => nf(v, v < 10 ? 1 : 0);
+    let curto = a === b ? (b === 0 ? (hi > 0 ? 'menos de 1 mm' : '0 mm') : b + ' mm') : `${a}–${b} mm`;
+    if (hi === 0 && !(d.prob_chuva_pct >= 10)) curto = '';
+    return { txt: `${cd(lo)} mm${hi >= lo + 0.5 ? ` (pode chegar a ${cd(hi)})` : ''}`, curto: curto.replace('menos de 1 mm', '< 1 mm'),
+      dica: c ? `${c.com_chuva} de ${c.modelos} modelos preveem chuva` : '' };
+  }
+  const DET = { aberto: null, cache: new Map() };
+  const setaVento = g => (fin(g) ? `<svg class="seta-mini" viewBox="0 0 24 24" style="transform:rotate(${(g + 180) % 360}deg)" aria-hidden="true"><path d="M12 3v18M6 9l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.6"/></svg>` : '');
+  // Detalhe de um dia: resumo e previsao hora a hora (busca so quando abre).
+  async function abrirDia(li, d, k) {
+    const det = li.querySelector('.dia-det');
+    const fechar = DET.aberto === d.t;
+    document.querySelectorAll('.dia[aria-expanded="true"]').forEach(x => { x.setAttribute('aria-expanded', 'false'); x.querySelector('.dia-det').hidden = true; });
+    DET.aberto = fechar ? null : d.t;
+    if (fechar) return;
+    li.setAttribute('aria-expanded', 'true'); det.hidden = false;
+    const ch = chuvaDia(d), c = d.combinada;
+    const resumo = [
+      [ic('chuva'), 'Chuva', `${ch.txt}${fin(d.prob_chuva_pct) ? ` · ${d.prob_chuva_pct}%` : ''}`],
+      c ? [ic('nuvem'), 'Modelos com chuva', `${c.com_chuva} de ${c.modelos}${c.com_10mm ? ` (${c.com_10mm} com 10 mm ou mais)` : ''}`] : null,
+      [ic('vento'), 'Vento', `até ${nf(d.vento_max_kmh, 0)} km/h${fin(d.rajada_max_kmh) ? `, rajadas de ${nf(d.rajada_max_kmh, 0)}` : ''}${fin(d.direcao_graus) ? `, de ${(NOMES_DIR[DIRS[Math.round(d.direcao_graus / 45) % 8]] || '').toLowerCase()}` : ''}`],
+      fin(d.uv_max) ? [ic('sol'), 'Índice UV máximo', nf(d.uv_max, 0)] : null,
+      fin(d.nascer) && fin(d.por) ? [ic('nascer'), 'Sol', `${hhmm(d.nascer)} às ${hhmm(d.por)}`] : null,
+    ].filter(Boolean).map(([i, a, b]) => `<div class="linha-kv"><span>${i}${a}</span><b>${b}</b></div>`).join('');
+    const aviso = k >= 7 ? '<p class="nota">Previsão de longo prazo: costuma mudar bastante até o dia.</p>' : '';
+    det.innerHTML = `<div class="det-lista">${resumo}</div>${aviso}<div class="det-horas" role="status">Carregando as horas…</div>`;
+    try {
+      if (!DET.cache.has(d.t)) DET.cache.set(d.t, (await api('/api/publico/dia?t=' + d.t)).horas || []);
+      if (DET.aberto !== d.t) return;
+      const hs = DET.cache.get(d.t), agora = Date.now() / 1000;
+      det.querySelector('.det-horas').outerHTML = hs.length ? `<div class="horas det-horas" tabindex="0" aria-label="Previsão hora a hora">${hs.filter(h => h.t + 3600 > agora).map(h => {
+        const mm = fin(h.chuva_comb_mm) ? h.chuva_comb_mm : h.chuva_mm;
+        return `<div class="hora">
+          <span class="hora-h">${hhmm(h.t).slice(0, 2)} h</span>${wx(h.codigo, h.dia)}
+          <span class="hora-t">${nf(h.temp_c, 0)}°</span>
+          <span class="hora-p">${fin(h.prob_chuva_pct) && h.prob_chuva_pct >= 10 ? h.prob_chuva_pct + '%' : ''}</span>
+          <span class="hora-mm">${fin(mm) && mm >= 0.1 ? nf(mm, 1) + ' mm' : ''}</span>
+          <span class="hora-v">${setaVento(h.direcao_graus)}${nf(h.vento_kmh, 0)}</span>
+        </div>`; }).join('')}</div><p class="nota det-leg">Por hora: chance e chuva prevista; vento em km/h, a seta aponta para onde ele vai.</p>` : '<p class="nota det-horas">Sem detalhe por hora para este dia.</p>';
+      const faixa = det.querySelector('.horas');
+      if (faixa && DET.rolagem) { faixa.scrollLeft = DET.rolagem; DET.rolagem = 0; }
+    } catch { const x = det.querySelector('.det-horas'); if (x) x.textContent = 'Não foi possível carregar as horas.'; }
   }
   function renderPrevisao(pub) {
     const p = pub.previsao;
@@ -433,19 +474,29 @@
       </div>`).join('');
     const dias = p.dias || [];
     const comb = dias.find(d => d.combinada);
-    $('nota-dias').textContent = comb ? `chuva: mediana de ${comb.combinada.modelos} modelos` : '';
+    $('nota-dias').textContent = `toque num dia para detalhes${comb ? ' · chuva: mediana dos modelos' : ''}`;
+    if (DET.obtida !== p.obtida) { DET.cache.clear(); DET.obtida = p.obtida; }
+    const rolagem = document.querySelector('.dia-det .horas');
+    DET.rolagem = rolagem ? rolagem.scrollLeft : 0;
     const lo = Math.min(...dias.map(d => d.tmin_c).filter(fin)), hi = Math.max(...dias.map(d => d.tmax_c).filter(fin));
     const hoje = diaLocal(Date.now() / 1000);
     $('dias').innerHTML = dias.map(d => {
       const dl = diaLocal(d.t + 12 * 3600), n = dl === hoje ? 'Hoje' : dl === hoje + 1 ? 'Amanhã' : SEM3[local(d.t + 12 * 3600).getUTCDay()];
       const a = ((d.tmin_c - lo) / (hi - lo || 1)) * 100, b = ((d.tmax_c - lo) / (hi - lo || 1)) * 100;
-      return `<li class="dia">
+      return `<li class="dia" tabindex="0" role="button" aria-expanded="${DET.aberto === d.t}">
         <span class="dia-n">${n}<small>${ddmm(d.t + 12 * 3600)}</small></span>
         ${wx(d.codigo, true)}
         <span class="dia-chuva"${chuvaDia(d).dica ? ` title="${chuvaDia(d).dica}"` : ''}>${fin(d.prob_chuva_pct) && d.prob_chuva_pct >= 10 ? d.prob_chuva_pct + '%' : ''}<small>${chuvaDia(d).curto}</small></span>
         <span class="faixa"><span class="min">${nf(d.tmin_c, 0)}°</span><span class="faixa-trilho"><span class="faixa-barra" style="left:${a}%;right:${100 - b}%"></span></span><span class="max">${nf(d.tmax_c, 0)}°</span></span>
+        <div class="dia-det" hidden></div>
       </li>`;
     }).join('');
+    [...$('dias').children].forEach((li, k) => {
+      const abrir = ev => { if (ev.target.closest('.dia-det')) return; abrirDia(li, dias[k], k); };
+      li.onclick = abrir;
+      li.onkeydown = ev => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === li) { ev.preventDefault(); abrir(ev); } };
+      if (DET.aberto === dias[k].t) { DET.aberto = null; abrirDia(li, dias[k], k); }
+    });
     // Hoje: sol, UV, vento previsto
     const d0 = dias[0];
     if (d0) {

@@ -178,6 +178,7 @@ async function api(req, res, u, cfg, banco, prev, acesso, info) {
   const partes = u.pathname.split('/').filter(Boolean); // api, estacoes, id, recurso
   if (partes[1] === 'saude') return enviar(res, 200, { ok: true, agora: iso(Math.floor(Date.now() / 1000)) });
   if (partes[1] === 'config') return enviar(res, 200, { nome: cfg.nome, local: cfg.local, fuso_min: cfg.fuso_min, previsao: prev.ativa });
+  if (partes[1] === 'publico' && partes[2] === 'dia') return enviar(res, 200, await horasDoDia(prev, info, Number(u.searchParams.get('t'))));
   if (partes[1] === 'publico') return enviar(res, 200, await publico(cfg, banco, prev, info));
   if (partes[1] === 'sessao') {
     const s = acesso.sessao(req);
@@ -248,6 +249,22 @@ async function api(req, res, u, cfg, banco, prev, acesso, info) {
 }
 
 // Dados abertos ao publico: condicoes de agora e previsao curta. Nada de diagnostico.
+// Previsao hora a hora de um dia (t = inicio do dia local, como em previsao.dias). Publica:
+// so dados de modelo. A chuva de cada hora usa a mediana dos modelos quando houver.
+async function horasDoDia(prev, info, t) {
+  if (!prev.ativa || !Number.isInteger(t)) return { horas: [] };
+  let p;
+  try { p = await prev.obter(); } catch { return { horas: [] }; }
+  if (!p) return { horas: [] };
+  const comb = new Map((info.conjunto ? info.conjunto.horas() : []).map(h => [h.t, h.chuva_mm]));
+  return { horas: p.horas.filter(h => h.t >= t && h.t < t + 86400).map(h => {
+    const m = comb.get(h.t);   // como no Open-Meteo: chuva da hora que termina em h.t
+    return { t: h.t, temp_c: h.temp_c, umid_pct: h.umid_pct, prob_chuva_pct: h.prob_chuva_pct, codigo: h.codigo, dia: h.dia,
+      chuva_mm: h.chuva_mm, chuva_comb_mm: m == null ? null : Math.round(m * 10) / 10,
+      vento_kmh: h.vento_kmh, rajada_kmh: h.rajada_kmh, direcao_graus: h.direcao_graus };
+  }) };
+}
+
 async function publico(cfg, banco, prev, info = {}) {
   const agora = Math.floor(Date.now() / 1000);
   const out = { nome: cfg.nome, local: cfg.local, fuso_min: cfg.fuso_min, agora: iso(agora), estacao: null, previsao: null };
@@ -276,7 +293,7 @@ async function publico(cfg, banco, prev, info = {}) {
         fonte: p.fonte, obtida: p.obtida, desatualizada: !!p.desatualizada, atual: p.atual,
         horas: p.horas.filter(h => h.t >= hora).slice(0, 25).map(h => ({ t: h.t, temp_c: h.temp_c, prob_chuva_pct: h.prob_chuva_pct,
           chuva_mm: h.chuva_mm, codigo: h.codigo, dia: h.dia, vento_kmh: h.vento_kmh, rajada_kmh: h.rajada_kmh })),
-        dias: p.dias.filter(d => !d.passado).slice(0, 7).map(d => ({ t: d.t, codigo: d.codigo, tmin_c: d.tmin_c, tmax_c: d.tmax_c,
+        dias: p.dias.filter(d => !d.passado).slice(0, 10).map(d => ({ t: d.t, codigo: d.codigo, tmin_c: d.tmin_c, tmax_c: d.tmax_c, direcao_graus: d.direcao_graus,
           chuva_mm: d.chuva_mm, prob_chuva_pct: d.prob_chuva_pct, vento_max_kmh: d.vento_max_kmh, rajada_max_kmh: d.rajada_max_kmh,
           nascer: d.nascer, por: d.por, uv_max: d.uv_max, geada: d.geada, combinada: comb.get(d.t) || null })),
       };

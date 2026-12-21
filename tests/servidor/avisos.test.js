@@ -119,3 +119,11 @@ test('chuva combinada: grava o previsto e sobrevive a falha', async () => {
     assert.equal(banco.inmetAvisado('1:6'), false); banco.marcarInmet('1:6', AGORA); assert.equal(banco.inmetAvisado('1:6'), true);
   } finally { banco.fechar(); fs.rmSync(pasta, { recursive: true, force: true }); }
 });
+test('chuva combinada: guarda a mediana de cada hora para o detalhe do dia', async () => {
+  const x = conj.criar({ latitude: LAT, longitude: LON, fuso_min: -180 }, async () => ({ ok: true, json: async () => resposta(Array(9).fill(5)) }));
+  assert.deepEqual(x.horas(AGORA), []);
+  await x.atualizar(AGORA);
+  const h = x.horas(AGORA).find(v => v.chuva_mm > 0);
+  assert.equal(h.chuva_mm, 5);
+  assert.equal(h.n, 9);
+});

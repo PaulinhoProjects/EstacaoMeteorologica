@@ -40,17 +40,17 @@ function combinar(j, fusoMin) {
 // cfg: latitude, longitude, fuso_min. aoAtualizar(horas, agora): grava para medir o acerto depois.
 function criar(cfg, buscar = fetch, aoAtualizar = null) {
   const ativa = Number.isFinite(cfg.latitude) && Number.isFinite(cfg.longitude);
-  const st = { obtida: null, erro: null, modelos: 0, dias: [] };
+  const st = { obtida: null, erro: null, modelos: 0, dias: [], horas: [] };
   async function atualizar(agora = Math.floor(Date.now() / 1000)) {
     if (!ativa) return;
-    const q = new URLSearchParams({ latitude: cfg.latitude, longitude: cfg.longitude, timezone: 'auto', timeformat: 'unixtime', forecast_days: 8,
+    const q = new URLSearchParams({ latitude: cfg.latitude, longitude: cfg.longitude, timezone: 'auto', timeformat: 'unixtime', forecast_days: 11,
       hourly: 'precipitation', models: MODELOS.join(',') });
     try {
       const r = await comTentativas(buscar, `${cfg.conjunto_url || URL_PADRAO}?${q}`);
       if (!r.ok) throw new Error('respondeu ' + r.status);
       const c = combinar(await r.json(), cfg.fuso_min);
       if (!c.dias.length) throw new Error('poucos modelos na resposta');
-      Object.assign(st, { obtida: agora, erro: null, dias: c.dias, modelos: Math.max(...c.dias.map(d => d.modelos)) });
+      Object.assign(st, { obtida: agora, erro: null, dias: c.dias, horas: c.horas, modelos: Math.max(...c.dias.map(d => d.modelos)) });
       if (aoAtualizar) try { aoAtualizar(c.horas, agora); } catch (e) { console.error(new Date().toISOString(), 'Previsão combinada não gravada:', e.message); }
     } catch (e) {
       if (!st.erro) console.error(new Date().toISOString(), 'Previsão combinada indisponível:', e.message);
@@ -58,7 +58,9 @@ function criar(cfg, buscar = fetch, aoAtualizar = null) {
     }
   }
   const dias = (agora = Math.floor(Date.now() / 1000)) => (st.obtida && agora - st.obtida < VELHO_S ? st.dias : []);
-  return { ativa, atualizar, dias, estado: st };
+  // Mediana de cada hora (t = fim da hora), para o detalhe do dia.
+  const horas = (agora = Math.floor(Date.now() / 1000)) => (st.obtida && agora - st.obtida < VELHO_S ? st.horas : []);
+  return { ativa, atualizar, dias, horas, estado: st };
 }
 
 module.exports = { criar, combinar, mediana, MODELOS };
