@@ -194,12 +194,15 @@ function criarMonitor(enviarTodos, log, memoria = memoriaVazia()) {
     }
     for (const [tipo, m] of msgs) await enviarTodos(tipo, { ...m, url: '/' }).catch(x => log('push: ' + x.message));
     // Avisos do INMET sobre o local. "Perigo" ou mais: na hora. "Perigo Potencial" (amarelo, quase
-    // diario na epoca de chuva): so das 6 h as 22 h e uma vez por sequencia de dias seguidos.
+    // diario na epoca de chuva): so das 6 h as 22 h, uma vez por sequencia de dias seguidos e nunca
+    // se o mesmo evento ja foi notificado hoje ou ontem (o INMET as vezes troca um aviso por outro).
+    const diaL = t => new Date((t + (pub && pub.fuso_min != null ? pub.fuso_min : -180) * 60) * 1000).toISOString().slice(0, 10);
+    const evento = (g, t) => `evento:${g.evento}:${diaL(t)}`;
     for (const g of (pub && pub.inmet && pub.inmet.avisos) || []) {
       const novas = g.chaves.filter(c => !memoria.visto(c));
       if (!novas.length || g.inicio > agora + 48 * 3600) continue;
       if (g.nivel <= 6) {
-        if (novas.length < g.chaves.length) { novas.forEach(c => memoria.marcar(c, agora)); continue; }
+        if (novas.length < g.chaves.length || memoria.visto(evento(g, agora)) || memoria.visto(evento(g, agora - 86400))) { novas.forEach(c => memoria.marcar(c, agora)); continue; }
         const h = new Date((agora + (pub.fuso_min ?? -180) * 60) * 1000).getUTCHours();
         if (h < 6 || h >= 22) continue;
       }
@@ -207,6 +210,7 @@ function criarMonitor(enviarTodos, log, memoria = memoriaVazia()) {
       const r = await enviarTodos('inmet', m).catch(x => { log('push: ' + x.message); return null; });
       if (!r || (r.aparelhos > 0 && !r.entregues)) continue;  // sem internet: tenta de novo no proximo minuto
       g.chaves.forEach(c => memoria.marcar(c, agora));
+      memoria.marcar(evento(g, agora), agora);
       msgs.push(['inmet', m]);
     }
     return msgs.map(([tipo, m]) => ({ tipo, titulo: m.titulo }));

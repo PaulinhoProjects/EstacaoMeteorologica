@@ -68,6 +68,14 @@ test('notificação do INMET: amarelo uma vez por sequência e de dia; laranja n
   await monitor(pub(laranja, noite), noite + 120);
   await monitor(pub(laranja, noite), noite + 180);
   assert.deepEqual(env.slice(1), ['Aviso do INMET: Tempestade (Perigo)', 'Aviso do INMET: Tempestade (Perigo)']);
+  // Aviso amarelo trocado por outro (id novo) no dia seguinte, depois do laranja: fica quieto.
+  const dia2 = AGORA + 86400;
+  await monitor(pub([aviso(9, { inicio: '2026-12-20 08:00', fim: '2026-12-20 23:59' })], dia2), dia2);
+  assert.equal(env.length, 3);
+  // Dois dias depois sem notificar o evento: volta a avisar.
+  const dia4 = AGORA + 3 * 86400;
+  await monitor(pub([aviso(10, { inicio: '2026-12-22 08:00', fim: '2026-12-22 23:59' })], dia4), dia4);
+  assert.equal(env.length, 4);
 });
 
 // 2 dias locais (fuso -3 h) em horas: a chuva de cada modelo numa hora do primeiro dia.
